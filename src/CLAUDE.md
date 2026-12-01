@@ -107,9 +107,9 @@ the incident that forced it.
 - **The filesystem double is `@effected/memfs`**, never a hand-rolled `FileSystem.layerNoop`
   over a map. A real volume answers absence honestly, so a read nothing seeded fails the way
   the platform fails it instead of returning whatever a stub's author remembered. Faults —
-  a permission error, a recorder that observes a path and delegates — go through
-  `MemoryFileSystem.layerFaulty`, whose handlers delegate by default when they return
-  `undefined`. Why a real volume over a hand-rolled double:
+  a permission error, a failed copy — go through `MemoryFileSystem.layerFaulty`; observing
+  which paths a step touched goes through the volume's `spies` option (or
+  `MemoryFileSystem.recorder()`), never a fault handler that returns `undefined`. Why a real volume over a hand-rolled double:
   [`okf/decisions/kit-test-layers-and-real-volume.md`](../okf/decisions/kit-test-layers-and-real-volume.md).
 - **`it.effect` plus `assert.*`** from `@effect/vitest`. `expect` is not used.
 - **`ProcessId.make`, never `makeUnsafe`** — `makeUnsafe` typechecks through test doubles

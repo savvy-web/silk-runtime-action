@@ -77,18 +77,13 @@ const makeLayer = (
 			addPath: (p) => Effect.sync(() => void r.paths.push(p)),
 			exportVariable: (n, v) => Effect.sync(() => void r.env.push([n, v])),
 		}),
-		// A real volume holding the unpacked tarballs, wrapped in a recorder that
-		// observes each synthesized loader and then delegates the write to it.
-		MemoryFileSystem.layerFaulty({
-			writeFileString: (path: string, content: string) => {
-				r.written.push([path, content]);
-				return undefined;
+		// A real volume holding the unpacked tarballs, with a spy that observes
+		// each synthesized loader as the volume writes it.
+		MemoryFileSystem.layerWith(extractedTrees({ batsMockShipsLoader: tree.batsMockShipsLoader ?? true }), {
+			spies: {
+				writeFileString: (path, content) => void r.written.push([path, content]),
 			},
-		}).pipe(
-			Layer.provide(
-				MemoryFileSystem.layerWith(extractedTrees({ batsMockShipsLoader: tree.batsMockShipsLoader ?? true })),
-			),
-		),
+		}),
 		Path.layer,
 		ActionLogger.layerTest({}),
 		Logger.layer([Logger.make(({ message }) => void r.logs.push(String(message)))]),

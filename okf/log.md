@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-01
+
+* Updated Kit test layers over hand-rolled mocks, and a real in-memory filesystem
+
 ## 2026-11-25
 
 * Updated A `Closes #N` trailer merged into `dev` does not close the issue

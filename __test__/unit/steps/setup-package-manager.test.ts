@@ -168,12 +168,7 @@ const cached = (overrides: Partial<Omit<CachedPackageManager, "source">> = {}): 
 const fsLayer = (lockfile?: string, seen?: string[]): Layer.Layer<FileSystem.FileSystem> => {
 	const volume = lockfile === undefined ? {} : { "/pnpm-lock.yaml": lockfile };
 	if (seen === undefined) return MemoryFileSystem.layerWith(volume);
-	return MemoryFileSystem.layerFaulty({
-		readFileString: (path) => {
-			seen.push(path);
-			return undefined;
-		},
-	}).pipe(Layer.provide(MemoryFileSystem.layerWith(volume)));
+	return MemoryFileSystem.layerWith(volume, { spies: { readFileString: (path) => void seen.push(path) } });
 };
 
 /**

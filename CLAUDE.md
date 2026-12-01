@@ -46,8 +46,8 @@ refuses an earlier pnpm's layout — and yarn is not supported. A top-level core
 
 ## Technical Stack
 
-* **Framework:** [Effect](https://effect.website) **v4**, via `catalog:effected` — held to
-  one Effect minor (`~4.1.x`, never a caret) by the `@effected/pnpm-plugin-effected` config
+* **Framework:** [Effect](https://effect.website) **v4**, via `catalog:effected` — served at
+  one exact Effect version (no range at all) by the `@effected/pnpm-plugin-effected` config
   dependency, whose install hook folds every Effect-family and kit entry into that single
   `effected` catalog (there is no `catalog:effect` any more), so read the version
   out of `pnpm-lock.yaml`'s `catalogs:` block rather than from here. In v4
@@ -75,8 +75,8 @@ refuses an earlier pnpm's layout — and yarn is not supported. A top-level core
   `src/` or a required peer of one that is; see
   [`okf/conventions/dependency-honesty.md`](okf/conventions/dependency-honesty.md).
 * **Test doubles:** `@effected/memfs` (devDependency) is the filesystem double —
-  `MemoryFileSystem.layerWith` for a seeded volume, `layerFaulty` for an injected failure or
-  a delegating recorder. `FileSystem.layerNoop` is not used anywhere in the suite. See
+  `MemoryFileSystem.layerWith` for a seeded volume, `layerFaulty` for an injected failure,
+  the `spies` option (or `MemoryFileSystem.recorder()`) to observe calls. `FileSystem.layerNoop` is not used anywhere in the suite. See
   [`okf/decisions/kit-test-layers-and-real-volume.md`](okf/decisions/kit-test-layers-and-real-volume.md).
 * **Build:** `effected action build` from `@effected/plugin` (rolldown, via `@effected/bundler`),
   configured by the `[action]` tables in `effected.toml`.
