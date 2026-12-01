@@ -5,7 +5,7 @@ type: Decision
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-09-13T20:36:06Z
+  at: 2026-12-01T08:21:37Z
 sources:
   - id: state-test
     resource: ../../__test__/unit/state.test.ts
@@ -17,7 +17,7 @@ tags:
   - testing
 x-okfit-integrity:
   generated:
-    body: 7286ba00d4eb3adb
+    body: ca89defc0c3fba4c
 ---
 
 # Kit test layers over hand-rolled mocks, and a real in-memory filesystem
@@ -79,21 +79,24 @@ fixture and e2e matrices are the pin for all of these.
 ### The filesystem is a real volume
 
 The filesystem double is `@effected/memfs`'s `MemoryFileSystem`, not a hand-rolled stub, and
-there are zero `FileSystem.layerNoop` sites left in the suite. Three constructors cover
-everything a test needs:
+there are zero `FileSystem.layerNoop` sites left in the suite. Three constructors and one
+option cover everything a test needs:
 
 | Constructor | Use |
 | --- | --- |
 | `MemoryFileSystem.layerWith(seed)` | a volume pre-populated with files and directories |
 | `MemoryFileSystem.layer` | an empty volume |
-| `MemoryFileSystem.layerFaulty(faults).pipe(Layer.provide(volume))` | an injected failure, or a delegating recorder over a real volume |
+| `MemoryFileSystem.layerFaulty(faults).pipe(Layer.provide(volume))` | an injected failure over a real volume |
+| `MemoryFileSystem.layerWith(seed, { spies })` | observing calls on a real volume; `MemoryFileSystem.recorder()` builds a full trace |
 
 `install-bats.test.ts` composes a faulty layer over a seeded volume to inject a copy failure
 during bats-mock loader synthesis, which is the shape every fault-injection test in the suite
-follows.[^install-bats-test] **Fault handlers delegate when they return `undefined`**, which
-is what makes the recorder pattern work: a handler records the path it was asked about,
-returns `undefined`, and the underlying volume answers for real — so a test can observe
-*which* paths a step probed without also having to simulate what it finds there.
+follows.[^install-bats-test] **Observation is a spy, not a fault.** A spy (`layerWith(seed, { spies })`) sees each
+call's real arguments and the volume answers for real — so a test can observe *which* paths
+a step probed, or what it wrote, without also having to simulate what it finds there. The
+suite once did this with fault handlers that recorded and returned `undefined` to delegate;
+`@effected/memfs` 0.29 made spies and `recorder()` the first-class route, and
+`install-bats.test.ts` and `setup-package-manager.test.ts` moved to them.
 
 This changes what a filesystem-shaped test proves. Under a hand-stubbed `FileSystem`, an
 absent file was a stub author's decision; under a real volume, it is the volume's own honest
