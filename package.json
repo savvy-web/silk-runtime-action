@@ -45,9 +45,9 @@
 		"@effect/vitest": "catalog:effected",
 		"@effected/memfs": "catalog:effected",
 		"@effected/plugin": "catalog:effected",
-		"@okfit/plugin": "^0.6.3",
+		"@okfit/plugin": "^0.6.6",
 		"@savvy-web/silk": "catalog:silk",
-		"@vitest-agent/plugin": "^6.3.2",
+		"@vitest-agent/plugin": "^6.3.4",
 		"@vitest/coverage-v8": "^5.1.2",
 		"vitest": "^5.1.2"
 	},
@@ -57,13 +57,13 @@
 	"devEngines": {
 		"packageManager": {
 			"name": "pnpm",
-			"version": "12.25.1",
+			"version": "12.26.0",
 			"onFail": "download"
 		},
 		"runtime": [
 			{
 				"name": "node",
-				"version": "26.13.1",
+				"version": "26.14.0",
 				"onFail": "ignore"
 			}
 		]
