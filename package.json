@@ -25,7 +25,7 @@
 		"test:coverage": "vitest run --coverage --pass-with-no-tests",
 		"test:watch": "vitest --watch --pass-with-no-tests",
 		"typecheck": "turbo run types:check --log-prefix=none --log-order=grouped",
-		"types:check": "tsc --noEmit"
+		"types:check": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {
 		"@effect/platform-node": "catalog:effected",
@@ -45,11 +45,9 @@
 		"@effect/vitest": "catalog:effected",
 		"@effected/memfs": "catalog:effected",
 		"@effected/plugin": "catalog:effected",
-		"@okfit/plugin": "^0.6.3",
+		"@okfit/plugin": "catalog:okfit",
 		"@savvy-web/silk": "catalog:silk",
-		"@vitest-agent/plugin": "^6.3.2",
-		"@vitest/coverage-v8": "^5.1.2",
-		"vitest": "^5.1.2"
+		"@vitest-agent/plugin": "catalog:vitest-agent"
 	},
 	"engines": {
 		"node": ">=24.11.0"

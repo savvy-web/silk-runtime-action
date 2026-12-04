@@ -21,7 +21,7 @@ having seen it pass.
 ```bash
 pnpm lint          # Biome. Use pnpm lint:fix to auto-correct.
 pnpm lint:md       # markdownlint
-pnpm typecheck     # tsc --noEmit across the workspace
+pnpm typecheck     # effect-tsgo tsc --noEmit across the workspace
 pnpm test          # vitest
 ```
 

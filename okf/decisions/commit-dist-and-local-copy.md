@@ -5,7 +5,7 @@ type: Decision
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-11-11T16:39:59Z
+  at: 2026-12-04T00:48:31Z
 sources:
   - id: action-config
     title: "effected.toml [action] tables"
@@ -20,7 +20,7 @@ tags:
   - ci
 x-okfit-integrity:
   generated:
-    body: d9146497dbc1373b
+    body: 9df094ae9b85e327
 ---
 
 # dist/ is committed, bundled and minified, with a mirrored local testing copy
@@ -117,9 +117,9 @@ drifting as a separately built artifact.[^action-config]
 **TypeScript configuration** targets `ESNext`/`bundler`-resolution/`ES2022`, with `strict`
 and `exactOptionalPropertyTypes` enabled — the reason optional fields assembled from
 environment reads are spread into an object literal rather than assigned, so an absent
-optional value is genuinely omitted rather than set to `undefined`. Type checking is plain
-`tsc --noEmit` through Turbo's `types:check` task, not a separate native-preview
-toolchain.
+optional value is genuinely omitted rather than set to `undefined`. Type checking is
+`effect-tsgo tsc --noEmit` through Turbo's `types:check` task: the compiler plus the
+Effect language service, whose rules come from `@effected/plugin/tsconfig/effect.json`.
 
 **Always commit both directories.** A change that is not rebuilt is a change CI does not
 run — see [`../conventions/verify-against-the-built-artifact.md`](../conventions/verify-against-the-built-artifact.md)
