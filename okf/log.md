@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-04
+
+* Updated dist/ is committed, bundled and minified, with a mirrored local testing copy
+
 ## 2026-12-01
 
 * Updated Kit test layers over hand-rolled mocks, and a real in-memory filesystem

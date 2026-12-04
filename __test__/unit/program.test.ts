@@ -41,6 +41,7 @@ import type { StartedTurboCache } from "../../src/steps/turbo-cache.js";
 const quietHandle = ChildProcessSpawnerNS.makeHandle({
 	pid: ChildProcessSpawnerNS.ProcessId(1),
 	exitCode: Effect.succeed(ChildProcessSpawnerNS.ExitCode(0)),
+	exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawnerNS.ExitCode(0) }),
 	isRunning: Effect.succeed(false),
 	kill: () => Effect.void,
 	stdin: Sink.drain,

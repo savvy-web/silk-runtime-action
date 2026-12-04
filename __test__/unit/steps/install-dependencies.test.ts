@@ -62,6 +62,7 @@ const handleOf = (outcome: Outcome): ChildProcessSpawner.ChildProcessHandle =>
 	ChildProcessSpawner.makeHandle({
 		pid: ChildProcessSpawner.ProcessId(4242),
 		exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(outcome.exitCode ?? 0)),
+		exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(outcome.exitCode ?? 0) }),
 		isRunning: Effect.succeed(false),
 		kill: () => Effect.void,
 		stdin: Sink.drain,

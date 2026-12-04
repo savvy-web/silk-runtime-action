@@ -86,14 +86,15 @@ refuses an earlier pnpm's layout — and yarn is not supported. A top-level core
   exactly in `package.json`.
 * **Tooling:** Biome extending `@savvy-web/silk`; Vitest + `@effect/vitest` +
   `@vitest-agent/plugin` (unit tests in `__test__/unit/`, plus fixture workflow tests);
-  `tsc --noEmit` for typechecking, through turbo's `types:check` task. Tests use `it.effect`
+  `effect-tsgo tsc --noEmit` (the Effect language service, with `@effected/plugin`'s
+  `tsconfig/effect.json` rule profile) for typechecking, through turbo's `types:check` task. Tests use `it.effect`
   and `assert.*`; `expect` is not used.
 
 ## Common Commands
 
 ```bash
 pnpm install
-pnpm typecheck          # tsc --noEmit, via turbo
+pnpm typecheck          # effect-tsgo tsc --noEmit, via turbo
 pnpm test               # Vitest (test:watch, test:coverage)
 pnpm lint / lint:fix    # Biome (lint:md for markdown)
 pnpm build              # REQUIRED before commit
