@@ -1,3 +1,4 @@
+import { AtomicFile } from "@effected/files";
 import type {
 	ActionOutputError,
 	PackageManagerInstallOptions,
@@ -8,8 +9,8 @@ import type { LockfileFramingError, LockfileParseError } from "@effected/lockfil
 import { PnpmEnvLockfile } from "@effected/lockfiles";
 import type { InvalidPackageManagerPinError, InvalidSriIntegrityHashError } from "@effected/npm";
 import { CorepackIntegrityHash, PackageManagerPin } from "@effected/npm";
-import type { PlatformError } from "effect";
-import { Data, Effect, FileSystem, Option } from "effect";
+import type { FileSystem, PlatformError } from "effect";
+import { Data, Effect, Option } from "effect";
 
 import type { PackageManagerName, PackageManagerSpec } from "../schema/domain.js";
 
@@ -150,22 +151,17 @@ const PNPM_LOCKFILE = "pnpm-lock.yaml";
  * the key being absent.
  */
 const pnpmLockOptions = (
-	fs: FileSystem.FileSystem,
 	pin: PackageManagerPin,
 ): Effect.Effect<
 	Pick<PackageManagerInstallOptions, "integrity" | "nativeIntegrity">,
-	LockfileFramingError | LockfileParseError | InvalidSriIntegrityHashError | PlatformError.PlatformError
+	LockfileFramingError | LockfileParseError | InvalidSriIntegrityHashError | PlatformError.PlatformError,
+	FileSystem.FileSystem
 > =>
 	Effect.gen(function* () {
-		const content = yield* fs.readFileString(PNPM_LOCKFILE, "utf-8").pipe(
-			Effect.map(Option.some),
-			// Only absence means "no lockfile". A lockfile that exists but cannot be
-			// read fails the step: swallowing it would silently skip verification.
-			Effect.catchIf(
-				(error) => error.reason._tag === "NotFound",
-				() => Effect.succeed(Option.none<string>()),
-			),
-		);
+		// Only absence means "no lockfile": `readFileStringOption` maps `NotFound`
+		// alone to `none`. A lockfile that exists but cannot be read fails the
+		// step, since swallowing it would silently skip verification.
+		const content = yield* AtomicFile.readFileStringOption(PNPM_LOCKFILE, "utf-8");
 		if (Option.isNone(content)) return {};
 
 		const lock = yield* PnpmEnvLockfile.packageManager(content.value);
@@ -235,7 +231,7 @@ const provision = (spec: PackageManagerSpec) =>
 
 		const pin = yield* PackageManagerPin.parse(`${spec.name}@${spec.version}`);
 		const lockOptions = yield* spec.name === "pnpm"
-			? Effect.flatMap(FileSystem.FileSystem, (fs) => pnpmLockOptions(fs, pin))
+			? pnpmLockOptions(pin)
 			: Effect.succeed<Pick<PackageManagerInstallOptions, "integrity" | "nativeIntegrity">>({});
 		const installed = yield* installer.install(pin, { allowAmbient: false, ...lockOptions });
 		yield* Effect.logDebug(`${spec.name} ${spec.version}: ${installed.source}`);

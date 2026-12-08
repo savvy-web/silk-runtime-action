@@ -31,6 +31,7 @@
 		"@effect/platform-node": "catalog:effected",
 		"@effected/bun": "catalog:effected",
 		"@effected/commands": "catalog:effected",
+		"@effected/files": "catalog:effected",
 		"@effected/github-actions": "catalog:effected",
 		"@effected/glob": "catalog:effected",
 		"@effected/jsonc": "catalog:effected",
