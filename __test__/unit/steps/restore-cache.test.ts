@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { CacheKey } from "@effected/github-actions";
 import {
+	Action,
 	ActionCache,
 	ActionCacheError,
 	ActionEnvironment,
@@ -17,7 +18,7 @@ import {
 	WorkspaceRootNotFoundError,
 } from "@effected/workspaces";
 import type { FileSystem } from "effect";
-import { Effect, Layer, Logger, Option, Path, References } from "effect";
+import { Effect, Layer, Logger, Option, Path } from "effect";
 
 import { RuntimeConfig } from "../../../src/schema/domain.js";
 import type { Inputs } from "../../../src/schema/inputs.js";
@@ -89,7 +90,11 @@ const cacheTest = (
 	ActionCache.layerTest({
 		restore: (paths, key, restoreKeys) => {
 			restores.push({ paths, key, restoreKeys });
-			return answer(typeof key === "string" ? key : key.key);
+			const primary = typeof key === "string" ? key : key.key;
+			// The service names the key it restored; it is exact when that is the primary.
+			return answer(primary).pipe(
+				Effect.map(Option.map((matched) => ({ matchedKey: Option.some(matched), exact: matched === primary }))),
+			);
 		},
 	});
 
@@ -174,7 +179,7 @@ const makeLayer = (options: {
 		// diagnostics are the point of half of it, so the floor comes down to
 		// `Debug` — the runner does the same under `RUNNER_DEBUG=1`.
 		Logger.layer([Logger.make(({ message }) => void (options.logs ?? []).push(String(message)))]),
-		Layer.succeed(References.MinimumLogLevel)("Debug"),
+		Action.layerStepDebug,
 	);
 
 /** Runs the step with `overrides` folded into the default arguments. */

@@ -14,6 +14,7 @@
  */
 
 import { posix, win32 } from "node:path";
+import type { ActionCacheHit } from "@effected/github-actions";
 import { CacheKey } from "@effected/github-actions";
 import { filenamesFor } from "@effected/lockfiles";
 import { PackageManagerCache } from "@effected/npm";
@@ -506,6 +507,27 @@ export const differsOnlyByBranch = (primaryKey: string, restoredKey: string): bo
 	if (primary[4] === EMPTY_LOCKFILE_SEGMENT) return false;
 	return primary.every((segment, index) => index === BRANCH_SEGMENT || segment === restored[index]);
 };
+
+/**
+ * The key a restore landed on, as the cross-phase state records it.
+ *
+ * @remarks
+ * `ActionCache.restore` answers a hit as `{ matchedKey, exact }`, and every
+ * consumer of the state (the `cache-hit` outputs, the post phase's skip rules,
+ * the summary) reads the three outcomes off one `Option<string>` compared with
+ * the primary key. An exact hit records the primary key verbatim: the service
+ * compares keys without case, and the post phase compares with `===`.
+ *
+ * A non-exact hit whose key the service did not name records the empty
+ * string. GitHub's service names the key on every hit, so this is a guard, and
+ * the empty string is the answer that keeps the guard honest: it reads as a
+ * partial hit (something was restored, and not this key), it is never equal to a
+ * primary key, and {@link differsOnlyByBranch} rejects it, so the post phase
+ * saves. If the entry was in fact exact, that save answers `"exists"` and
+ * uploads nothing.
+ */
+export const restoredKeyOf = (hit: Option.Option<ActionCacheHit>, primaryKey: string): Option.Option<string> =>
+	Option.map(hit, ({ matchedKey, exact }) => (exact ? primaryKey : Option.getOrElse(matchedKey, () => "")));
 
 /** Everything {@link storeKeySegments} derives the store cache key from. */
 export interface StoreKeySegmentOptions {

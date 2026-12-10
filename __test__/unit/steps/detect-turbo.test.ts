@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
+import { Action } from "@effected/github-actions";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { FileSystem } from "effect";
-import { Effect, Layer, Logger, PlatformError, References } from "effect";
+import { Effect, Layer, Logger, PlatformError } from "effect";
 
 import { detectTurbo } from "../../../src/steps/detect-turbo.js";
 
@@ -89,7 +90,7 @@ describe("detectTurbo", () => {
 			const logs: Array<string> = [];
 			const logger = Layer.mergeAll(
 				Logger.layer([Logger.make(({ message }) => void logs.push(String(message)))]),
-				Layer.succeed(References.MinimumLogLevel)("Debug"),
+				Action.layerStepDebug,
 			);
 			yield* detectTurbo.pipe(Effect.provide(Layer.mergeAll(fileSystemTest(new Set([TURBO_JSON])), logger)));
 
@@ -102,7 +103,7 @@ describe("detectTurbo", () => {
 					Layer.mergeAll(
 						fileSystemTest(new Set()),
 						Logger.layer([Logger.make(({ message }) => void quiet.push(String(message)))]),
-						Layer.succeed(References.MinimumLogLevel)("Debug"),
+						Action.layerStepDebug,
 					),
 				),
 			);

@@ -1,5 +1,15 @@
 # Log
 
+## 2026-12-10
+
+* Updated Action contract — inputs, outputs, and exported environment
+* Updated Add a runtime
+* Updated Inputs decoded once, outputs folded once
+* Updated Runtime descriptors are pure, total data — no host reads, no service
+* Updated Runtime descriptors — the per-tool download plans installs derive from
+* Updated dist/ is committed, bundled and minified, with a mirrored local testing copy
+* Updated silk-runtime-action
+
 ## 2026-12-04
 
 * Updated dist/ is committed, bundled and minified, with a mirrored local testing copy

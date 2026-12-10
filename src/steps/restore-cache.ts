@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import type { ActionEnvironmentShape } from "@effected/github-actions";
+import type { ActionCacheHit, ActionEnvironmentShape } from "@effected/github-actions";
 import { ActionCache, ActionEnvironment, ActionState, CacheKey } from "@effected/github-actions";
 import { WorkspaceDiscovery } from "@effected/workspaces";
 import type { FileSystem, Path } from "effect";
@@ -17,6 +17,7 @@ import {
 	defaultToolCacheBase,
 	keySegments,
 	lockfilePatterns,
+	restoredKeyOf,
 	storeCachePaths,
 	storeKeySegments,
 } from "./cache-config.js";
@@ -316,11 +317,14 @@ export const restoreCache = (
 		// has to be an answer rather than a missing line (oracle 28).
 		yield* Effect.logDebug(`Cache bust: ${Option.getOrElse(args.inputs.cacheBust, () => "(none)")}`);
 
-		const restoredKey = yield* absorb(
-			cache.restore(paths, key),
-			"restore",
-			(cause) => `Failed to restore cache with key ${key.key} (${cause.reason}): ${cause.message}`,
-			Option.none<string>(),
+		const restoredKey = restoredKeyOf(
+			yield* absorb(
+				cache.restore(paths, key),
+				"restore",
+				(cause) => `Failed to restore cache with key ${key.key} (${cause.reason}): ${cause.message}`,
+				Option.none<ActionCacheHit>(),
+			),
+			key.key,
 		);
 
 		yield* Effect.logInfo(cacheLine(restoredKey, key.key, lockfiles.length));
@@ -411,11 +415,14 @@ const restoreStore = (args: RestoreStoreArgs): Effect.Effect<StoreCacheState, ne
 		const restoredKey =
 			paths.length === 0
 				? Option.none<string>()
-				: yield* absorb(
-						cache.restore(paths, key),
-						"restore",
-						(cause) => `Failed to restore store cache with key ${key.key} (${cause.reason}): ${cause.message}`,
-						Option.none<string>(),
+				: restoredKeyOf(
+						yield* absorb(
+							cache.restore(paths, key),
+							"restore",
+							(cause) => `Failed to restore store cache with key ${key.key} (${cause.reason}): ${cause.message}`,
+							Option.none<ActionCacheHit>(),
+						),
+						key.key,
 					);
 
 		yield* Effect.logInfo(

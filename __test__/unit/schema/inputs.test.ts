@@ -83,6 +83,24 @@ describe("loadInputs", () => {
 			assert.deepStrictEqual((yield* loadInputs).turboApi, Option.none());
 		}).pipe(Effect.provide(ActionInput.layer({ "turbo-api": "" }))),
 	);
+	it.effect("reads a whitespace-only turbo-api as absent, and trims a padded one", () =>
+		Effect.gen(function* () {
+			const blank = yield* loadInputs.pipe(Effect.provide(ActionInput.layer({ "turbo-api": " \n" })));
+			assert.isTrue(Option.isNone(blank.turboApi));
+			const padded = yield* loadInputs.pipe(
+				Effect.provide(ActionInput.layer({ "turbo-api": "  https://cache.savvyweb.systems\n" })),
+			);
+			assert.deepStrictEqual(padded.turboApi, Option.some("https://cache.savvyweb.systems"));
+		}),
+	);
+
+	it.effect("reads a turbo-cache of off padded with a newline as off", () =>
+		Effect.gen(function* () {
+			const inputs = yield* loadInputs.pipe(Effect.provide(ActionInput.layer({ "turbo-cache": "off\n" })));
+			assert.strictEqual(inputs.turboCache, "off");
+		}),
+	);
+
 	it.effect("reads a supplied turbo-api verbatim", () =>
 		Effect.gen(function* () {
 			assert.deepStrictEqual((yield* loadInputs).turboApi, Option.some("https://cache.savvyweb.systems"));

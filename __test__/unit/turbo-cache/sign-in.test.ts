@@ -205,10 +205,15 @@ describe("signIn", () => {
 
 	it.effect("no OIDC service fails oidc with the issuer's reason", () =>
 		Effect.gen(function* () {
-			for (const reason of ["unavailable", "requestFailed", "malformedResponse"] as const) {
-				const { exit, recorded } = yield* attempt(API, {
-					token: Effect.fail(new OidcTokenError({ reason, detail: `the runner said ${BODY_MARKER}`, status: 503 })),
-				});
+			const failures = [
+				new OidcTokenError({ reason: "unavailable", detail: `the runner said ${BODY_MARKER}` }),
+				new OidcTokenError({ reason: "unreachable", detail: `the runner said ${BODY_MARKER}` }),
+				new OidcTokenError({ reason: "refused", detail: `the runner said ${BODY_MARKER}`, status: 503 }),
+				new OidcTokenError({ reason: "malformedResponse", detail: `the runner said ${BODY_MARKER}` }),
+			];
+			for (const failure of failures) {
+				const reason = failure.reason;
+				const { exit, recorded } = yield* attempt(API, { token: Effect.fail(failure) });
 
 				const error = failureOf(exit);
 				assert.strictEqual(error.reason, "oidc");
@@ -323,7 +328,7 @@ describe("signIn", () => {
 				{ answer: { kind: "json", status: 200, body: { token: 7, expiresAt: BODY_MARKER } } },
 				{
 					token: Effect.fail(
-						new OidcTokenError({ reason: "requestFailed", detail: BODY_MARKER, cause: new Error(OIDC_TOKEN) }),
+						new OidcTokenError({ reason: "unreachable", detail: BODY_MARKER, cause: new Error(OIDC_TOKEN) }),
 					),
 				},
 			];

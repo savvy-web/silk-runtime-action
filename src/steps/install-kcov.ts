@@ -6,7 +6,7 @@
  */
 
 import { Run } from "@effected/commands";
-import type { ActionLogger } from "@effected/github-actions";
+import type { ActionCacheHit, ActionLogger } from "@effected/github-actions";
 import { ActionCache, ActionOutputs, ActionState, ToolInstaller } from "@effected/github-actions";
 import { Data, Effect, FileSystem, Option, Path, Result } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
@@ -15,6 +15,7 @@ import { ChildProcess } from "effect/process";
 import type { KcovPlan } from "../descriptors/kcov.js";
 import { KCOV_VERSION, kcov, kcovCacheKey } from "../descriptors/kcov.js";
 import { KcovCacheState, STATE_KEYS } from "../state.js";
+import { restoredKeyOf } from "./cache-config.js";
 import type { Host } from "./install-runtimes.js";
 import { currentHost } from "./install-runtimes.js";
 
@@ -305,13 +306,18 @@ export const installKcov = (
 		// fallback, and failing here would turn a degraded cache into a failed job.
 		// The typed key carries its own ladder; `ActionCache` reads the rungs off it,
 		// so the primary and its fallbacks cannot drift apart.
-		const restored = yield* cache
-			.restore([prefix], key)
-			.pipe(
-				Effect.catch((cause) =>
-					Effect.logWarning(`kcov cache could not be read: ${cause.message}`).pipe(Effect.as(Option.none<string>())),
+		const restored = restoredKeyOf(
+			yield* cache
+				.restore([prefix], key)
+				.pipe(
+					Effect.catch((cause) =>
+						Effect.logWarning(`kcov cache could not be read: ${cause.message}`).pipe(
+							Effect.as(Option.none<ActionCacheHit>()),
+						),
+					),
 				),
-			);
+			key.key,
+		);
 
 		if (Option.isSome(restored)) {
 			if (yield* probe(binary)) {

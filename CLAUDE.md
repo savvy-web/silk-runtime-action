@@ -67,7 +67,8 @@ refuses an earlier pnpm's layout — and yarn is not supported. A top-level core
   installed version on every bump, not against this paragraph.
 * **Other first-party imports:** `@effected/npm` (`PackageManagerPin`,
   `PackageManagerCache.defaultDirectory` — the cited default-cache-directory table),
-  `@effected/lockfiles` (`filenamesFor`), `@effected/semver` (`SemVer.ExactVersionString`,
+  `@effected/lockfiles` (`filenamesFor`), `@effected/runtimes` (`RuntimeDistribution`,
+  `RuntimeHost` — the node/bun/deno url and layout table, from its `/distribution` subpath), `@effected/semver` (`SemVer.ExactVersionString`,
   backs `AbsoluteVersion`), `@effected/jsonc` (`Jsonc.parse`), `@effected/commands` (`Run`,
   used by the `install-bats` and `install-kcov` steps), `@effected/workspaces`
   (`WorkspaceDiscovery`, `WorkspaceRoot`).
@@ -248,7 +249,7 @@ Where a topic lives:
 │   ├── steps/                 # one contract module per pipeline step, in order
 │   ├── summary/format.ts      # pure log/panel formatters
 │   ├── turbo-cache/           # activation, sign-in, handler, meta, server-config
-│   └── descriptors/           # descriptor.ts + node / bun / deno / biome / bats / kcov
+│   └── descriptors/           # biome / bats / kcov (runtimes: @effected/runtimes)
 ├── __test__/unit/             # Vitest suites, mirroring src/ (never co-located)
 ├── __fixtures__/              # workflow integration test fixtures
 ├── lib/configs/               # markdownlint-cli2, commitlint, lint-staged
@@ -309,6 +310,10 @@ versions come only from `devEngines` — there are no version inputs.
 | `cache-hit` | `"true"` \| `"partial"` \| `"false"` — the workspace archive |
 | `store-cache-hit` | `"true"` \| `"partial"` \| `"false"` — the package-manager store, keyed independently |
 | `lockfiles` / `cache-paths` | Comma-separated, as used for the key / restore (both entries) |
+| `timings` | JSON: whole milliseconds per install step, keyed by step module name; a step that did no work is omitted. Post-step save durations are log lines only |
+
+The post step carries `post-if: "!cancelled()"`: a cancelled job skips its cache saves (a failed one
+still saves). See issue #600.
 
 `biome-enabled` reflects a **successful install**, not detection — a Biome that could not be
 fetched degrades to a warning and reports disabled.

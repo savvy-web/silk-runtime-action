@@ -17,11 +17,11 @@
  */
 
 import { ActionEnvironment, ActionLogger } from "@effected/github-actions";
-import { Effect, Option } from "effect";
+import { Duration, Effect, Option } from "effect";
 
 import type { RuntimeName } from "./schema/domain.js";
 import { loadInputs } from "./schema/inputs.js";
-import type { OutputsModel } from "./schema/outputs.js";
+import type { OutputsModel, TimedStep, Timings } from "./schema/outputs.js";
 import { emitOutputs, initialOutputs } from "./schema/outputs.js";
 import { detectBats } from "./steps/detect-bats.js";
 import { detectBiome } from "./steps/detect-biome.js";
@@ -207,6 +207,48 @@ const cacheHit = (state: {
 }): OutputsModel["cacheHit"] =>
 	Option.isNone(state.restoredKey) ? "false" : state.restoredKey.value === state.primaryKey ? "true" : "partial";
 
+/**
+ * Runs `effect`, recording how long it took under `step` in `into`.
+ *
+ * @remarks
+ * Measured on the Effect clock, so a test drives it with `TestClock`. Only a
+ * success is recorded: a step that fails ends the job, and the `timings` output
+ * is never published for that run.
+ */
+const timed =
+	(into: Map<TimedStep, number>, step: TimedStep) =>
+	<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+		Effect.timed(effect).pipe(
+			Effect.map(([duration, result]) => {
+				into.set(step, Math.round(Duration.toMillis(duration)));
+				return result;
+			}),
+		);
+
+/**
+ * The `timings` output: every recorded step that did work this run.
+ *
+ * @remarks
+ * Every install-phase step runs as a log group on every run, but several are
+ * no-ops on most: no Biome detected, no BATS asked for, a dependency install
+ * that is disabled or is deno's, no `turbo.json`. Those keys are left out rather
+ * than reported as a near-zero, so "skipped" and "instant" read differently.
+ * The test for each is the one the step itself uses to decide to act.
+ */
+export const timingsOf = (
+	recorded: ReadonlyMap<TimedStep, number>,
+	did: Readonly<Record<"dependencies" | "biome" | "bats" | "kcov" | "turbo", boolean>>,
+): Timings => {
+	const skipped = new Set<TimedStep>([
+		...(did.dependencies ? [] : (["install-dependencies"] as const)),
+		...(did.biome ? [] : (["install-biome"] as const)),
+		...(did.bats ? [] : (["install-bats"] as const)),
+		...(did.kcov ? [] : (["install-kcov"] as const)),
+		...(did.turbo ? [] : (["turbo-cache"] as const)),
+	]);
+	return Object.fromEntries([...recorded].filter(([step]) => !skipped.has(step)));
+};
+
 export const program = Effect.gen(function* () {
 	const logger = yield* ActionLogger;
 	// Fail fast: `github` is the first thing that needs a real runner, so a
@@ -254,16 +296,24 @@ export const program = Effect.gen(function* () {
 		}),
 	);
 
+	// Filled as the install steps finish, read once after the phase.
+	const recorded = new Map<TimedStep, number>();
 	const install = Effect.gen(function* () {
-		const cache = yield* logger.step("Restore dependency cache", restoreCache({ inputs, config, biomeVersion, turbo }));
+		const cache = yield* logger.step(
+			"Restore dependency cache",
+			restoreCache({ inputs, config, biomeVersion, turbo }).pipe(timed(recorded, "restore-cache")),
+		);
 
-		const runtimes = yield* logger.step("Install runtimes", installRuntimes(config));
+		const runtimes = yield* logger.step(
+			"Install runtimes",
+			installRuntimes(config).pipe(timed(recorded, "install-runtimes")),
+		);
 		// The step name names the manager rather than describing the step, and
 		// says `Install` rather than legacy's "via corepack" — which was a lie for
 		// bun and deno even before corepack left the action (ruling 17).
 		const packageManager = yield* logger.step(
 			`Install ${config.packageManager.name}`,
-			setupPackageManager(config.packageManager),
+			setupPackageManager(config.packageManager).pipe(timed(recorded, "setup-package-manager")),
 		);
 		const activated = onInstallPath(packageManager, runtimes);
 		// PHASE B: the dependency install is the only step that spawns anything today,
@@ -280,7 +330,10 @@ export const program = Effect.gen(function* () {
 		// install's lifecycle scripts can use it — see `turboCacheBeforeInstall`.
 		// Its environment is handed to the install child directly: `exportVariable`
 		// reaches later workflow steps and never a child of this one.
-		const startTurbo = logger.step("Start turbo remote cache", startTurboCache({ inputs, turbo }));
+		const startTurbo = logger.step(
+			"Start turbo remote cache",
+			startTurboCache({ inputs, turbo }).pipe(timed(recorded, "turbo-cache")),
+		);
 		const earlyTurboCache = turboCacheBeforeInstall({
 			turboEnabled: turbo.enabled,
 			installDeps: inputs.installDeps,
@@ -291,6 +344,7 @@ export const program = Effect.gen(function* () {
 					yield* logger.step(
 						"Start turbo remote cache",
 						startTurboCache({ inputs, turbo }).pipe(
+							timed(recorded, "turbo-cache"),
 							Effect.tap((started) =>
 								started.backend === "none"
 									? Effect.void
@@ -307,7 +361,7 @@ export const program = Effect.gen(function* () {
 			installDependencies(activated, inputs.installDeps, installPathPrepends(activated, runtimes), {
 				ignoreScripts: inputs.ignoreScripts,
 				env: Option.match(earlyTurboCache, { onNone: () => ({}), onSome: (started) => started.environment }),
-			}),
+			}).pipe(timed(recorded, "install-dependencies")),
 		);
 		// Biome is optional, so a failed install degrades to a warning and the run
 		// carries on (oracle 29) — a lint tool a later step may or may not invoke is
@@ -318,6 +372,7 @@ export const program = Effect.gen(function* () {
 		const biome = yield* logger.step(
 			"Install Biome",
 			installBiome(biomeVersion).pipe(
+				timed(recorded, "install-biome"),
 				Effect.catch((error) =>
 					Effect.logWarning(`Biome installation failed: ${error.message}`).pipe(
 						Effect.as(Option.none<{ readonly version: string; readonly path: string }>()),
@@ -332,6 +387,7 @@ export const program = Effect.gen(function* () {
 		const bats = yield* logger.step(
 			"Install BATS",
 			installBats(batsDecision.installBats).pipe(
+				timed(recorded, "install-bats"),
 				Effect.catch((error) =>
 					Effect.logWarning(`BATS installation failed: ${error.message}`).pipe(Effect.as(Option.none<InstalledBats>())),
 				),
@@ -342,6 +398,7 @@ export const program = Effect.gen(function* () {
 		const kcov = yield* logger.step(
 			"Install kcov",
 			installKcov(batsDecision.installKcov && Option.isSome(bats), { bust: inputs.cacheBust }).pipe(
+				timed(recorded, "install-kcov"),
 				Effect.catch((error) =>
 					Effect.logWarning(`kcov installation failed: ${error.message}`).pipe(Effect.as(Option.none<InstalledKcov>())),
 				),
@@ -390,6 +447,13 @@ export const program = Effect.gen(function* () {
 		// consumer reading it back to see whether their store was covered would
 		// otherwise find it simply missing.
 		cachePaths: [...cache.workspace.paths, ...cache.store.paths].join(","),
+		timings: timingsOf(recorded, {
+			dependencies: dependencies.ran,
+			biome: Option.isSome(biomeVersion),
+			bats: batsDecision.installBats,
+			kcov: batsDecision.installKcov && Option.isSome(bats),
+			turbo: turbo.enabled,
+		}),
 	};
 
 	yield* emitOutputs(outputs);

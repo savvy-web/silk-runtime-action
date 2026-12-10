@@ -42,8 +42,11 @@ export class BiomeInstallError extends Data.TaggedError("BiomeInstallError")<{
 const classify = (error: ToolInstallerError): BiomeInstallError["reason"] => {
 	switch (error.reason) {
 		case "downloadFailed":
+		case "integrityMismatch":
+		case "integrityUnverifiable":
 			return "download";
 		case "extractFailed":
+		case "layoutUnexpected":
 		case "cacheFailed":
 			return "cache";
 	}

@@ -3,7 +3,7 @@ import { ActionOutputs } from "@effected/github-actions";
 import { Effect } from "effect";
 
 /**
- * The 22 `action.yml` output names, verbatim, as a const tuple.
+ * The 24 `action.yml` output names, verbatim, as a const tuple.
  */
 export const OUTPUT_NAMES = [
 	"node-version",
@@ -29,7 +29,40 @@ export const OUTPUT_NAMES = [
 	"store-cache-hit",
 	"lockfiles",
 	"cache-paths",
+	"timings",
 ] as const;
+
+/**
+ * The install-phase steps the `timings` output reports, in runner order.
+ *
+ * @remarks
+ * Keyed by step module name rather than by log group title: the titles vary by
+ * run (`Install pnpm`, `Install bun`), and a key a consumer parses has to hold
+ * still. `turbo-cache` is one key whichever of its two positions the run used.
+ */
+export const TIMED_STEPS = [
+	"restore-cache",
+	"install-runtimes",
+	"setup-package-manager",
+	"install-dependencies",
+	"install-biome",
+	"install-bats",
+	"install-kcov",
+	"turbo-cache",
+] as const;
+
+/** One step the `timings` output can report. */
+export type TimedStep = (typeof TIMED_STEPS)[number];
+
+/**
+ * Whole milliseconds per install-phase step.
+ *
+ * @remarks
+ * A step that did no work this run (no Biome to install, a skipped dependency
+ * install, no `turbo.json`) has no key, so a consumer can tell "skipped" apart
+ * from "instant".
+ */
+export type Timings = Readonly<Partial<Record<TimedStep, number>>>;
 
 /**
  * A single `action.yml` output name.
@@ -37,7 +70,7 @@ export const OUTPUT_NAMES = [
 export type OutputName = (typeof OUTPUT_NAMES)[number];
 
 /**
- * The fully-typed shape of all 22 `action.yml` outputs.
+ * The fully-typed shape of all 24 `action.yml` outputs.
  */
 export interface OutputsModel {
 	readonly nodeVersion: string;
@@ -73,6 +106,15 @@ export interface OutputsModel {
 	readonly storeCacheHit: "true" | "partial" | "false";
 	readonly lockfiles: string;
 	readonly cachePaths: string;
+	/**
+	 * How long each install-phase step took, published as JSON.
+	 *
+	 * @remarks
+	 * The post phase's cache saves are not here and cannot be: the post step runs
+	 * after every step that could read an output. They are logged instead, and
+	 * the Actions jobs API reports the post step's own start and end.
+	 */
+	readonly timings: Timings;
 }
 
 /**
@@ -104,12 +146,27 @@ export const initialOutputs: OutputsModel = {
 	storeCacheHit: "false",
 	lockfiles: "",
 	cachePaths: "",
+	timings: {},
 };
 
 /**
+ * Renders {@link Timings} as the `timings` output's JSON, keys in
+ * {@link TIMED_STEPS} order whatever order they were recorded in.
+ */
+export const formatTimings = (timings: Timings): string =>
+	JSON.stringify(
+		Object.fromEntries(
+			TIMED_STEPS.flatMap((step) => {
+				const ms = timings[step];
+				return ms === undefined ? [] : [[step, ms]];
+			}),
+		),
+	);
+
+/**
  * Publishes every `action.yml` output exactly once, via `ActionOutputs.set`.
- * Booleans are rendered with `String(v)` (`"true"` / `"false"`); the rest are
- * already strings.
+ * Booleans are rendered with `String(v)` (`"true"` / `"false"`), `timings` as
+ * JSON with its keys in runner order; the rest are already strings.
  */
 export const emitOutputs = (model: OutputsModel): Effect.Effect<void, ActionOutputError, ActionOutputs> =>
 	Effect.gen(function* () {
@@ -137,4 +194,5 @@ export const emitOutputs = (model: OutputsModel): Effect.Effect<void, ActionOutp
 		yield* outputs.set("store-cache-hit", model.storeCacheHit);
 		yield* outputs.set("lockfiles", model.lockfiles);
 		yield* outputs.set("cache-paths", model.cachePaths);
+		yield* outputs.set("timings", formatTimings(model.timings));
 	});

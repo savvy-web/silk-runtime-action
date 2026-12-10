@@ -5,7 +5,7 @@ import { Result } from "effect";
  * host.
  *
  * @remarks
- * Not a {@link RuntimePlan}: Biome ships a bare executable, so there is no
+ * Not a runtime archive: Biome ships a bare executable, so there is no
  * archive, no extraction and no layout fixup — the two fields left are the only
  * two that vary. `ToolInstaller.provisionFile` takes exactly this pair.
  */

@@ -26,7 +26,7 @@ import { ChildProcess, ChildProcessSpawner as ChildProcessSpawnerNS } from "effe
 
 import { BATS_CORE_VERSION } from "../../src/descriptors/bats.js";
 import { KCOV_VERSION } from "../../src/descriptors/kcov.js";
-import { program, turboCacheBeforeInstall, turboCacheOutputs } from "../../src/program.js";
+import { program, timingsOf, turboCacheBeforeInstall, turboCacheOutputs } from "../../src/program.js";
 import { OUTPUT_NAMES } from "../../src/schema/outputs.js";
 import type { StartedTurboCache } from "../../src/steps/turbo-cache.js";
 
@@ -98,12 +98,23 @@ const childProcessSpawnerTest = (spawns: Array<Spawned> = []): Layer.Layer<Child
 	});
 
 /**
+ * A runtime `provisionArchive` answering as a tool-cache hit would: the entry
+ * is `<tool>/<version>`, and `binDir` is whatever of `subdirectory` follows the
+ * archive's wrapper segment (node's `bin` on Unix).
+ */
+const provisionedRuntime: ToolInstaller["Service"]["provisionArchive"] = ({ tool, version, subdirectory }) => {
+	const directory = `/opt/toolcache/${tool}/${version}`;
+	const inner = (subdirectory ?? "").split("/").slice(1).join("/");
+	return Effect.succeed({ directory, binDir: inner === "" ? directory : `${directory}/${inner}` });
+};
+
+/**
  * A `ToolInstaller` double reporting every requested tool as already cached, so
- * the program's real runtime install runs its short-circuit path. A download,
+ * the program's real runtime install answers without downloading. A download,
  * extraction or cache write reaching this double dies.
  */
 const toolInstallerTest = ToolInstaller.layerTest({
-	find: (tool, version) => Effect.succeed(Option.some(`/opt/toolcache/${tool}/${version}`)),
+	provisionArchive: provisionedRuntime,
 	// Biome's install is one provisioner call, and the directory it answers with
 	// is both what goes on the PATH and what the step reports.
 	provisionFile: ({ tool, version }) =>
@@ -128,7 +139,7 @@ const provisioningToolInstallerTest = (
 	options: { readonly failing?: string; readonly downloads?: Array<string> } = {},
 ): Layer.Layer<ToolInstaller> =>
 	ToolInstaller.layerTest({
-		find: (tool, version) => Effect.succeed(Option.some(`/opt/toolcache/${tool}/${version}`)),
+		provisionArchive: provisionedRuntime,
 		provisionFile: ({ tool, version }) =>
 			Effect.succeed({ directory: `/opt/toolcache/${tool}/${version}`, binDir: `/opt/toolcache/${tool}/${version}` }),
 		download: (url) => {
@@ -755,7 +766,7 @@ describe("program", () => {
 						makeLayer({ set: (name, value) => Effect.sync(() => void captured.set(name, value)) }, undefined, {
 							directory: { biome: biomeConfig("2.4.9") },
 							tools: ToolInstaller.layerTest({
-								find: (tool, version) => Effect.succeed(Option.some(`/opt/toolcache/${tool}/${version}`)),
+								provisionArchive: provisionedRuntime,
 								provisionFile: ({ tool }) =>
 									Effect.fail(new ToolInstallerError({ reason: "downloadFailed", subject: tool, status: 404 })),
 							}),
@@ -912,6 +923,21 @@ describe("program", () => {
 		}),
 	);
 
+	it.effect("publishes a timing for every install step that did work, and none for one that did not", () =>
+		Effect.gen(function* () {
+			const captured = yield* runProgram();
+			const timings = JSON.parse(captured.get("timings") ?? "") as Record<string, unknown>;
+			// No Biome, no BATS, no `turbo.json` in the default fixture: those
+			// steps ran as groups and did nothing, so they have no key.
+			for (const step of ["restore-cache", "install-runtimes", "setup-package-manager"]) {
+				assert.isNumber(timings[step], step);
+			}
+			for (const step of ["install-biome", "install-bats", "install-kcov", "turbo-cache"]) {
+				assert.notProperty(timings, step);
+			}
+		}),
+	);
+
 	it.effect("closes the detection stretch with a one-line summary of everything it found", () =>
 		Effect.gen(function* () {
 			const logs: Array<string> = [];
@@ -979,7 +1005,10 @@ describe("program", () => {
 						undefined,
 						// The runner answers with the key it was asked for.
 						{
-							cache: ActionCache.layerTest({ restore: (_paths, key) => Effect.succeed(Option.some(primaryKey(key))) }),
+							cache: ActionCache.layerTest({
+								restore: (_paths, key) =>
+									Effect.succeed(Option.some({ matchedKey: Option.some(primaryKey(key)), exact: true })),
+							}),
 						},
 					),
 				),
@@ -1012,7 +1041,12 @@ describe("program", () => {
 					makeLayer({ set: (name, value) => Effect.sync(() => void captured.set(name, value)) }, undefined, {
 						cache: ActionCache.layerTest({
 							restore: (_paths, key, restoreKeys) =>
-								Effect.succeed(Option.fromUndefinedOr(ladder(key, restoreKeys)[0])),
+								Effect.succeed(
+									Option.map(Option.fromUndefinedOr(ladder(key, restoreKeys)[0]), (matched) => ({
+										matchedKey: Option.some(matched),
+										exact: false,
+									})),
+								),
 						}),
 					}),
 				),
@@ -1157,4 +1191,43 @@ describe("program", () => {
 			assert.include(panels[0], "| kcov | ⚠️ unavailable |");
 		}),
 	);
+});
+
+describe("timingsOf", () => {
+	const recorded = new Map([
+		["restore-cache", 10],
+		["install-runtimes", 20],
+		["setup-package-manager", 30],
+		["install-dependencies", 40],
+		["install-biome", 0],
+		["install-bats", 50],
+		["install-kcov", 60],
+		["turbo-cache", 70],
+	] as const);
+
+	it("keeps every step that did work, a zero included", () => {
+		assert.deepStrictEqual(
+			timingsOf(recorded, { dependencies: true, biome: true, bats: true, kcov: true, turbo: true }),
+			Object.fromEntries(recorded),
+		);
+	});
+
+	it("drops each step that did no work, and only that step", () => {
+		assert.deepStrictEqual(
+			timingsOf(recorded, { dependencies: false, biome: false, bats: false, kcov: false, turbo: false }),
+			{ "restore-cache": 10, "install-runtimes": 20, "setup-package-manager": 30 },
+		);
+		assert.deepStrictEqual(
+			Object.keys(timingsOf(recorded, { dependencies: true, biome: true, bats: true, kcov: false, turbo: true })),
+			[
+				"restore-cache",
+				"install-runtimes",
+				"setup-package-manager",
+				"install-dependencies",
+				"install-biome",
+				"install-bats",
+				"turbo-cache",
+			],
+		);
+	});
 });

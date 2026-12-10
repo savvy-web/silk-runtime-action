@@ -103,7 +103,10 @@ outputs:
     description: Comma-separated list of detected lockfiles used for cache key generation (e.g., 'pnpm-lock.yaml,deno.lock')
   cache-paths:
     description: Comma-separated list of cache paths being cached/restored (e.g., '/home/runner/.cache/deno,**/node_modules')
+  timings:
+    description: JSON object of whole milliseconds per install step, keyed by step name (restore-cache, install-runtimes, setup-package-manager, install-dependencies, install-biome, install-bats, install-kcov, turbo-cache). A step that did no work this run is omitted. Post-step cache saves are logged, not reported here.
 runs:
   using: node24
   main: dist/main.js
   post: dist/post.js
+  post-if: "!cancelled()"

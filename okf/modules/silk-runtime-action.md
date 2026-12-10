@@ -7,7 +7,7 @@ x-okfit-kind: action
 resource: ../../src
 generated:
   by: okfit/claude-code
-  at: 2026-11-22T05:18:42Z
+  at: 2026-12-10T04:18:20Z
 sources:
   - id: main
     resource: ../../src/main.ts
@@ -29,7 +29,7 @@ sources:
     resource: ../../src/steps/install-runtimes.ts
 x-okfit-integrity:
   generated:
-    body: a3c7e6144535ad3b
+    body: 9c90b4b2d5fca994
 ---
 
 # silk-runtime-action
@@ -70,7 +70,7 @@ worker, because a setup file that quietly stopped being wired up is otherwise in
 | Turbo server | `src/turbo-server.ts` | Detached server entry — HTTP plumbing only |
 | Layers | `src/layers/app.ts` | `MainLive` and `PostLive` |
 | State | `src/state.ts` | `STATE_KEYS`, `CacheState`, `StoreCacheState`, `TurboServerState`, `KcovCacheState`, `isExactHit`[^state] |
-| Schemas | `src/schema/{domain,inputs,outputs}.ts` | `devEngines` domain, 13 inputs, 22 outputs[^schema-inputs][^schema-outputs] |
+| Schemas | `src/schema/{domain,inputs,outputs}.ts` | `devEngines` domain, 13 inputs, 24 outputs[^schema-inputs][^schema-outputs] |
 | Steps | `src/steps/*.ts` | One contract module per pipeline step, plus `cache-config.ts` (pure) |
 | Turbo cache | `src/turbo-cache/{activation,sign-in,meta,handler,access-log,server-config}.ts` | Everything the turbo cache decides: the activation table, sign-in to a hosted cache, and the embedded server — see [turbo-cache-server](./turbo-cache-server.md) |
 | Formatters | `src/summary/format.ts` | Pure, verbatim log lines and the job-summary panel |
@@ -105,14 +105,14 @@ action.yml (node24 runtime)
     |       |     +-- steps/install-bats.ts ----> descriptors/bats.ts, ToolInstaller, FileSystem
     |       |     +-- steps/install-kcov.ts ----> descriptors/kcov.ts, ActionCache, Run (build)
     |       |     +-- steps/turbo-cache.ts -----> turbo-cache/*, DetachedProcess (spawn)
-    |       |     +-- schema/outputs.ts --------> ActionOutputs.set x22
+    |       |     +-- schema/outputs.ts --------> ActionOutputs.set x24
     |       |     +-- steps/summary.ts ---------> summary/format.ts, ActionOutputs.summary
     |       |
     |       +-- src/layers/app.ts   (MainLive)
     |
     +-- turbo-server: dist/turbo-server.js (detached child, spawned by main)
     |
-    +-- post: dist/post.js
+    +-- post: dist/post.js   (post-if: "!cancelled()" — skipped on a cancelled job)
             |
             v
         src/post.ts

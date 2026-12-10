@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ScriptedSpawner } from "@effected/commands";
+import type { ActionCacheHit } from "@effected/github-actions";
 import {
+	Action,
 	ActionCache,
 	ActionCacheError,
 	ActionLogger,
@@ -12,7 +14,7 @@ import {
 	ToolInstallerError,
 } from "@effected/github-actions";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Layer, Logger, Option, Path, PlatformError, References } from "effect";
+import { Effect, Layer, Logger, Option, Path, PlatformError } from "effect";
 
 import { kcovCacheKey } from "../../../src/descriptors/kcov.js";
 import { installKcov } from "../../../src/steps/install-kcov.js";
@@ -108,12 +110,12 @@ const makeLayer = (r: Recorded, options: LayerOptions) => {
 							const rungs = typeof key === "string" ? [] : key.restoreKeys;
 							r.restored.push(primary);
 							r.ladders.push(rungs);
-							if (options.restore === "primary") return Option.some(primary);
+							if (options.restore === "primary") return Option.some({ matchedKey: Option.some(primary), exact: true });
 							// A rung match answers the full key of the older entry it found.
 							if (options.restore === "prefix" && rungs[0] !== undefined) {
-								return Option.some(`${rungs[0]}20260715.2`);
+								return Option.some({ matchedKey: Option.some(`${rungs[0]}20260715.2`), exact: false });
 							}
-							return Option.none<string>();
+							return Option.none<ActionCacheHit>();
 						}),
 		}),
 		ActionState.layerTest({
@@ -158,7 +160,7 @@ const makeLayer = (r: Recorded, options: LayerOptions) => {
 		Path.layer,
 		ActionLogger.layerTest({}),
 		Logger.layer([Logger.make(({ message }) => void r.logs.push(String(message)))]),
-		Layer.succeed(References.MinimumLogLevel)("Debug"),
+		Action.layerStepDebug,
 	);
 };
 

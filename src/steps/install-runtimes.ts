@@ -1,11 +1,8 @@
 import { ActionLogger, ActionOutputs, ToolInstaller } from "@effected/github-actions";
+import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/distribution";
 import { Data, Effect, Option, Path, Result } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { bun } from "../descriptors/bun.js";
-import { deno } from "../descriptors/deno.js";
-import type { RuntimeDescriptor } from "../descriptors/descriptor.js";
-import { node } from "../descriptors/node.js";
 import type { RuntimeConfig, RuntimeName, RuntimeSpec } from "../schema/domain.js";
 
 /**
@@ -41,18 +38,51 @@ export interface Host {
  * The host, read from the process.
  *
  * @remarks
- * The **only** place this step touches `process`. Descriptors take the host as
- * arguments, so every platform is exercisable without monkey-patching the
- * process — legacy read `process.platform` inside the installer and
+ * The **only** place this step touches `process`. The distribution lookup takes
+ * the host as arguments, so every platform is exercisable without
+ * monkey-patching the process — legacy read `process.platform` inside the installer and
  * `os.platform()` inside the Biome descriptor, and neither was testable
  * (`legacy-v1/services/runtime-installer.ts:89,93`).
  */
 export const currentHost = (): Host => ({ platform: process.platform, arch: process.arch });
 
-const DESCRIPTORS: Record<RuntimeName, RuntimeDescriptor> = { node, bun, deno };
-
-/** A descriptor refusing a host. Carries the prose the installer reports. */
+/** The distribution table refusing a host or version. Carries the prose the installer reports. */
 class PlanError extends Data.TaggedError("PlanError")<{ readonly message: string }> {}
+
+/**
+ * Where `spec` downloads from on `host`, and how its archive is laid out.
+ *
+ * @remarks
+ * The url and layout table is the kit's: `RuntimeDistribution` from
+ * `@effected/runtimes/distribution`, which knows which hosts each release was
+ * published for. A host or version a runtime never published is a
+ * {@link PlanError} here, before anything is fetched, rather than a 404.
+ *
+ * One host keeps a fallback the kit does not make: **bun on Windows arm64**.
+ * Bun publishes a native `bun-windows-aarch64` build only from 1.3.10. Before
+ * that this action installed the x64 build, which Windows on Arm runs under
+ * emulation, and a pin below 1.3.10 keeps working that way rather than failing
+ * a job that passed before.
+ */
+export const distributionFor = (spec: RuntimeSpec, host: Host): Result.Result<RuntimeDistribution, PlanError> => {
+	const runtimeHost = RuntimeHost.fromProcess(host.platform, host.arch);
+	if (Option.isNone(runtimeHost)) {
+		return Result.fail(
+			new PlanError({ message: `Unsupported platform for ${spec.name}: ${host.platform}-${host.arch}` }),
+		);
+	}
+	const request = { version: spec.version, os: runtimeHost.value.os, arch: runtimeHost.value.arch };
+	const resolved = RuntimeDistribution.resolveResult(spec.name, request);
+	const emulated =
+		Result.isFailure(resolved) &&
+		resolved.failure._tag === "UnsupportedHostError" &&
+		spec.name === "bun" &&
+		request.os === "win32" &&
+		request.arch === "arm64"
+			? RuntimeDistribution.bunResult({ ...request, arch: "x64" })
+			: resolved;
+	return Result.mapError(emulated, (error) => new PlanError({ message: error.message }));
+};
 
 /** The installed binary would not run. */
 class VerifyError extends Data.TaggedError("VerifyError")<{ readonly message: string }> {}
@@ -96,16 +126,25 @@ const classify = (error: unknown): RuntimeInstallError["reason"] => {
 	const candidate = error as { readonly _tag?: unknown; readonly reason?: unknown };
 	if (candidate._tag === "PlanError") return "unsupported-platform";
 	if (candidate._tag === "ToolInstallerError") {
-		if (candidate.reason === "downloadFailed") return "download";
-		if (candidate.reason === "extractFailed") return "extract";
+		// A download that hashed wrong or could not be checked is still the
+		// download's failure; an archive without the binary where the table
+		// says is the extract's.
+		if (
+			candidate.reason === "downloadFailed" ||
+			candidate.reason === "integrityMismatch" ||
+			candidate.reason === "integrityUnverifiable"
+		) {
+			return "download";
+		}
+		if (candidate.reason === "extractFailed" || candidate.reason === "layoutUnexpected") return "extract";
 		if (candidate.reason === "cacheFailed") return "cache";
 	}
 	return "verify";
 };
 
 /**
- * Installs one runtime: find, then download/extract/cache on a miss, then
- * publish to `PATH` and run it once.
+ * Installs one runtime: provision it into the tool cache (a hit, or a download,
+ * extract and cache on a miss), then publish it to `PATH` and run it once.
  */
 const installOne = (spec: RuntimeSpec, host: Host) =>
 	Effect.gen(function* () {
@@ -114,39 +153,28 @@ const installOne = (spec: RuntimeSpec, host: Host) =>
 		const path = yield* Path.Path;
 		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-		const planned = DESCRIPTORS[spec.name].plan(spec.version, host.platform, host.arch);
-		if (Result.isFailure(planned)) return yield* new PlanError({ message: planned.failure });
-		const plan = planned.success;
+		const plan = yield* Effect.fromResult(distributionFor(spec, host));
 		yield* Effect.logDebug(`${spec.name} ${spec.version}: ${plan.url}`);
 
-		// A runner that already has this exact version skips the download
-		// entirely. Legacy had no such check and re-downloaded every run
-		// (oracle 13); the tool cache is keyed by tool and version, so a hit is
-		// the same bytes the download would have produced.
-		const cached = yield* installer.find(spec.name, spec.version);
-		const root = Option.isSome(cached)
-			? cached.value
-			: yield* Effect.gen(function* () {
-					const archive = yield* installer.download(plan.url);
-					const extracted =
-						plan.archive === "zip"
-							? yield* installer.extractZip(archive)
-							: yield* installer.extractTar(archive, { flags: plan.tarFlags });
-					// The archive's own wrapper directory is stripped *before* the
-					// cache write, so the cached root is the canonical
-					// `<tool>/<version>/<arch>` layout every other writer of that
-					// cache uses. Caching the wrapper instead would make the hit path
-					// unable to find the binary: a hit returns the cached root with no
-					// extracted archive left to descend into.
-					const source = plan.archiveSubPath === undefined ? extracted : path.join(extracted, plan.archiveSubPath);
-					return yield* installer.cacheDir(source, spec.name, spec.version);
-				});
-		yield* Effect.logDebug(`${spec.name} ${spec.version}: cached at ${root}`);
+		// `provisionArchive` is the whole find → download → extract → cache chain.
+		// A runner that already has this exact version is a hit and downloads
+		// nothing (legacy re-downloaded every run, oracle 13); an entry without
+		// its binary is reinstalled over. The archive's wrapper directory — the
+		// first segment of `subdirectory` — is stripped before the cache write,
+		// so the entry is the canonical `<tool>/<version>/<arch>` layout the
+		// runner image and the `setup-*` actions use, and `binDir` is node's
+		// `bin` on Unix and the entry itself everywhere else.
+		const provisioned = yield* installer.provisionArchive({
+			tool: spec.name,
+			version: spec.version,
+			url: plan.url,
+			format: plan.format,
+			binary: plan.binary,
+			subdirectory: plan.subdirectory,
+		});
+		yield* Effect.logDebug(`${spec.name} ${spec.version}: cached at ${provisioned.directory}`);
 
-		// Joined through `Path`, not interpolated with a literal separator as in
-		// legacy (`:112`). Only segments genuinely inside the cached tool belong
-		// here — node's `bin` on Unix — so a hit and a miss resolve identically.
-		const toolPath = plan.binSubPath === undefined ? root : path.join(root, plan.binSubPath);
+		const toolPath = provisioned.binDir;
 		yield* outputs.addPath(toolPath);
 
 		// `addPath` writes `GITHUB_PATH`, which only takes effect in *later*

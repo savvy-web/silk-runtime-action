@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { DetachedProcessOps } from "@effected/github-actions";
 import {
+	Action,
 	ActionCache,
 	ActionCacheError,
 	ActionLogger,
@@ -13,9 +14,9 @@ import {
 import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { FileSystem } from "effect";
-import { Effect, Layer, Logger, Option, References } from "effect";
+import { Duration, Effect, Layer, Logger, Option } from "effect";
 
-import { makePost, post } from "../../src/post.js";
+import { makePost, post, savedLine } from "../../src/post.js";
 import { CacheState, KcovCacheState, STATE_KEYS, StoreCacheState, TurboServerState } from "../../src/state.js";
 
 /**
@@ -79,7 +80,7 @@ interface Saved {
 /** An `ActionCache` double recording every save, answering with `answer`. */
 const cacheTest = (
 	saves: Array<Saved>,
-	answer: Effect.Effect<void, ActionCacheError> = Effect.void,
+	answer: Effect.Effect<"written" | "exists", ActionCacheError> = Effect.succeed("written"),
 ): Layer.Layer<ActionCache> =>
 	ActionCache.layerTest({
 		save: (paths, key) => {
@@ -343,7 +344,7 @@ describe("post", () => {
 						saves.push({ paths, key: named });
 						return named.startsWith("store-")
 							? Effect.fail(new ActionCacheError({ reason: "unreachable", key: named }))
-							: Effect.void;
+							: Effect.succeed("written" as const);
 					},
 				}),
 			});
@@ -442,6 +443,31 @@ describe("post", () => {
 			assert.strictEqual(exit._tag, "Success");
 		}),
 	);
+
+	it.effect("says an upload happened only when the save wrote one, and how long it took", () =>
+		Effect.gen(function* () {
+			const written: Array<string> = [];
+			yield* runPost({ state: stateWith(Option.some(missed)), cache: cacheTest([]), logs: written });
+			assert.include(written.join("\n"), `Cache saved: ${missed.primaryKey} (0.0s)`);
+
+			// `exists`: another job took the key first, and nothing was uploaded.
+			const taken: Array<string> = [];
+			yield* runPost({
+				state: stateWith(Option.some(missed)),
+				cache: cacheTest([], Effect.succeed("exists")),
+				logs: taken,
+			});
+			assert.include(taken.join("\n"), `Cache already exists under ${missed.primaryKey} — nothing uploaded (0.0s)`);
+			assert.notInclude(taken.join("\n"), "Cache saved:");
+		}),
+	);
+
+	it("renders a save's duration in seconds, to a tenth", () => {
+		assert.strictEqual(
+			savedLine("Store cache", "store-k", "written", Duration.millis(68_149)),
+			"Store cache saved: store-k (68.1s)",
+		);
+	});
 
 	it.effect("warns rather than failing the workflow when the save fails", () =>
 		Effect.gen(function* () {
@@ -623,7 +649,7 @@ describe("post", () => {
 				),
 				// The teardown lines are debug: routine on a healthy run, and the
 				// thing an operator turns `ACTIONS_STEP_DEBUG` on to read.
-				Effect.provideService(References.MinimumLogLevel, "Debug"),
+				Effect.provide(Action.layerStepDebug),
 			);
 			// The log file is the only record a detached child leaves, and post is
 			// the last place that can point at it.
@@ -645,7 +671,7 @@ describe("post", () => {
 						Logger.layer([Logger.make(({ message }) => void logs.push(String(message)))]),
 					),
 				),
-				Effect.provideService(References.MinimumLogLevel, "Debug"),
+				Effect.provide(Action.layerStepDebug),
 				Effect.exit,
 			);
 			// The server exits on its own SIGTERM handler, and a runner may have
@@ -898,7 +924,7 @@ describe("kcov cache save", () => {
 						return Effect.fail(new ActionCacheError({ reason: "refused", key: savedKey }));
 					}
 					saves.push({ paths, key: savedKey });
-					return Effect.void;
+					return Effect.succeed("written" as const);
 				},
 			});
 			const exit = yield* postReaping(() => Effect.succeed(false)).pipe(

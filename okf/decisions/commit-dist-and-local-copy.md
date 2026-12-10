@@ -5,7 +5,7 @@ type: Decision
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-04T00:48:31Z
+  at: 2026-12-10T04:18:20Z
 sources:
   - id: action-config
     title: "effected.toml [action] tables"
@@ -20,7 +20,7 @@ tags:
   - ci
 x-okfit-integrity:
   generated:
-    body: 9df094ae9b85e327
+    body: 423ffd0f6b64011c
 ---
 
 # dist/ is committed, bundled and minified, with a mirrored local testing copy
@@ -59,13 +59,15 @@ enabled = true
 path = ".github/actions/local"
 ```
 
-`action.yml` declares only two runtime entries — main and post:
+`action.yml` declares only two runtime entries — main and post, the post gated on
+`post-if: "!cancelled()"` so a cancelled job skips its cache uploads:
 
 ```yaml
 runs:
   using: node24
   main: dist/main.js
   post: dist/post.js
+  post-if: "!cancelled()"
 ```
 
 The `turbo-server` worker entry produces `dist/turbo-server.js`, the detached embedded

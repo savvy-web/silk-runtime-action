@@ -254,6 +254,9 @@ catalogs:
     '@effected/pnpm':
       specifier: ^0.5.1
       version: 0.5.1
+    '@effected/runtimes':
+      specifier: ^0.22.0
+      version: 0.22.0
     '@effected/semver':
       specifier: ^0.26.0
       version: 0.26.0
@@ -346,6 +349,9 @@ importers:
       '@effected/pnpm':
         specifier: catalog:effected
         version: 0.5.1(@effected/npm@0.38.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1)
+      '@effected/runtimes':
+        specifier: catalog:effected
+        version: 0.22.0(effect@4.2.1)
       '@effected/semver':
         specifier: catalog:effected
         version: 0.26.0(effect@4.2.1)
@@ -959,6 +965,12 @@ packages:
     peerDependencies:
       '@effected/npm': ^0.38.1
       '@effected/semver': ^0.26.0
+      effect: 4.2.1
+
+  '@effected/runtimes@0.22.0':
+    resolution: {integrity: sha512-loksZgMT1o8strt4D9opVU1XHmxY0rq19FNQey1aCHAyiPaUdKGd9yRHdWPBbGQCOSr30dV4BoQRY6bI+pNM/Q==}
+    engines: {node: '>=24.11.0'}
+    peerDependencies:
       effect: 4.2.1
 
   '@effected/sbom@0.23.1':
@@ -4090,6 +4102,12 @@ snapshots:
       '@effected/semver': 0.26.0(effect@4.2.1)
       '@effected/walker': 0.37.0(@effected/glob@0.26.0(effect@4.2.1))(effect@4.2.1)
       '@effected/yaml': 0.34.0(effect@4.2.1)
+      effect: 4.2.1
+
+  '@effected/runtimes@0.22.0(effect@4.2.1)':
+    dependencies:
+      '@effected/crypto': 0.9.0(effect@4.2.1)
+      '@effected/semver': 0.26.0(effect@4.2.1)
       effect: 4.2.1
 
   '@effected/sbom@0.23.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(supports-color@8.1.1)':

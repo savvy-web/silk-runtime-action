@@ -3,15 +3,11 @@ title: Add a runtime
 description: The full set of places a new devEngines.runtime value (beyond node, bun, deno) has to be added, derived from the code rather than from prose, since a parity test fails until every one of them agrees.
 type: Runbook
 status: draft
-resource: ../../src/descriptors
+resource: ../../src/steps/install-runtimes.ts
 generated:
   by: okfit/claude-code
-  at: 2026-09-13T20:36:06Z
+  at: 2026-12-10T04:18:20Z
 sources:
-  - id: descriptor
-    resource: ../../src/descriptors/descriptor.ts
-  - id: bun-descriptor
-    resource: ../../src/descriptors/bun.ts
   - id: install-runtimes
     resource: ../../src/steps/install-runtimes.ts
   - id: domain-schema
@@ -29,7 +25,7 @@ tags:
   - compat
 x-okfit-integrity:
   generated:
-    body: b95830e940a5ea7d
+    body: cdddaa923252a82e
 ---
 
 # Add a runtime
@@ -47,23 +43,23 @@ pin a runtime this action does not yet know how to install.
 
 ## Steps
 
-1. **Add `src/descriptors/<name>.ts` implementing `RuntimeDescriptor.plan`.** The interface
-   is `plan: (version: string, platform: string, arch: string) => Result.Result<RuntimePlan,
-   string>` — pure, with the host passed as **arguments** rather than read from `process`
-   inside the descriptor, so every platform is exercisable in a unit test without
-   monkey-patching the process. An unsupported host is a `Result.fail` carrying the message
-   the installer reports, not a thrown exception; `bun.ts` is the reference example, failing
-   closed on platforms bun publishes no build for.[^descriptor][^bun-descriptor]
-2. **Add the row to `DESCRIPTORS` in `src/steps/install-runtimes.ts`.**
-   `const DESCRIPTORS: Record<RuntimeName, RuntimeDescriptor> = { node, bun, deno };` is the
-   one dispatch table `installRuntimes` reads by name — grep for `DESCRIPTORS` to find it,
-   since it is the single place a new descriptor gets wired in.[^install-runtimes]
+1. **Get the runtime into the kit's distribution table first.** The download plan for every
+   runtime comes from `RuntimeDistribution.resolveResult` in
+   `@effected/runtimes/distribution`, which answers `{ url, format, subdirectory?, binary }`
+   for a version and host, or a typed refusal for a host it was never published
+   for.[^install-runtimes] A new runtime is a new `Runtime` literal and table there, released
+   upstream (`spencerbeggs/effected`, dogfooded through the `silk:dogfood` loop), not a file
+   in this repository.
+2. **Route it in `distributionFor` in `src/steps/install-runtimes.ts`** if it needs anything
+   the kit does not do — today only bun's x64 fallback on Windows arm64 below 1.3.10. A
+   runtime the kit resolves as-is needs no change here: `resolveResult` dispatches on the
+   name, and `provisionArchive` takes the answer whole.[^install-runtimes]
 3. **Add the literal to the runtime-name schema in `src/schema/domain.ts`.**
    `export const RuntimeName = Schema.Literals(["node", "bun", "deno"]);` is what
-   `devEngines.runtime.name` decodes against; a descriptor with no matching literal here can
+   `devEngines.runtime.name` decodes against; a runtime with no matching literal here can
    never be selected by a consumer's manifest.[^domain-schema]
 4. **Add outputs `<name>-version` / `<name>-enabled`** to `action.yml`, `src/schema/outputs.ts`
-   (`OUTPUT_NAMES`, currently the 22 names in that const tuple), and the emission list in the
+   (`OUTPUT_NAMES`, currently the 24 names in that const tuple), and the emission list in the
    same file. A parity test asserts `OUTPUT_NAMES` names every `action.yml` output and
    nothing `action.yml` does not declare, and a second test asserts every name in
    `OUTPUT_NAMES` is written exactly once — either will fail until `action.yml`, the schema,
@@ -74,8 +70,9 @@ pin a runtime this action does not yet know how to install.
    as a manager directly (`active.add(runtime.name === "node" ? config.packageManager.name :
    runtime.name)`) — a runtime that is not its own package manager needs the equivalent
    special case added here, not assumed.[^cache-config]
-6. **Add unit tests under `__test__/unit/descriptors/`** covering every platform the new
-   descriptor supports, plus at least one unsupported host that must return `Result.fail`.
+6. **Add cases to `__test__/unit/descriptors.test.ts`** pinning, through `distributionFor`,
+   the url and layout for every platform the action runs the new runtime on, plus at least
+   one unsupported host that must be refused.
 7. **Add a fixture under `__fixtures__/`** whose `package.json` names the new runtime in
    `devEngines.runtime`, and **a matrix row in `.github/workflows/test.yml`** naming that
    fixture and its `expected-<name>-version` / `expected-<name>-enabled` values, across the
@@ -90,14 +87,12 @@ and the `RuntimeName` schema decode), and the fixture matrix is green on all thr
 the new runtime's row.
 
 See also [`../models/runtime-descriptors.md`](../models/runtime-descriptors.md) for the
-`RuntimeDescriptor`/`RuntimePlan` shape step 1 implements,
+distribution table step 1 extends,
 [`../decisions/descriptors-are-pure-data.md`](../decisions/descriptors-are-pure-data.md) for
 why the host is an argument rather than a service, and
 [`../conventions/prose-is-parity-surface.md`](../conventions/prose-is-parity-surface.md) for
 the parity-test discipline steps 3–4 exist to satisfy.
 
-[^descriptor]: descriptor
-[^bun-descriptor]: bun-descriptor
 [^install-runtimes]: install-runtimes
 [^domain-schema]: domain-schema
 [^outputs-schema]: outputs-schema
