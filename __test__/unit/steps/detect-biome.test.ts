@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
+import { Action } from "@effected/github-actions";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { FileSystem } from "effect";
-import { Effect, Layer, Logger, Option, PlatformError, References } from "effect";
+import { Effect, Layer, Logger, Option, PlatformError } from "effect";
 
 import { detectBiome } from "../../../src/steps/detect-biome.js";
 
@@ -245,7 +246,7 @@ describe("detectBiome", () => {
 					Layer.mergeAll(
 						fileSystemTest({ [JSONC]: `{"$schema": "${schemaUrl("2.4.9")}"}` }),
 						Logger.layer([Logger.make(({ message }) => void logs.push(String(message)))]),
-						Layer.succeed(References.MinimumLogLevel)("Debug"),
+						Action.layerStepDebug,
 					),
 				),
 			);

@@ -5,7 +5,7 @@ import { ActionOutputs } from "@effected/github-actions";
 import { Effect } from "effect";
 
 import type { OutputName, OutputsModel } from "../../../src/schema/outputs.js";
-import { OUTPUT_NAMES, emitOutputs, initialOutputs } from "../../../src/schema/outputs.js";
+import { OUTPUT_NAMES, TIMED_STEPS, emitOutputs, formatTimings, initialOutputs } from "../../../src/schema/outputs.js";
 
 /**
  * The output names declared in `action.yml`, read from the file itself.
@@ -109,6 +109,7 @@ describe("emitOutputs", () => {
 			assert.deepStrictEqual(calls.sort(), [...OUTPUT_NAMES].sort());
 			assert.strictEqual(seen["cache-hit"], "false");
 			assert.strictEqual(seen["turbo-cache-backend"], "none");
+			assert.strictEqual(seen.timings, "{}");
 		}),
 	);
 
@@ -145,6 +146,7 @@ describe("emitOutputs", () => {
 				storeCacheHit: "true",
 				lockfiles: "sentinel-8",
 				cachePaths: "sentinel-9",
+				timings: { "restore-cache": 13 },
 			});
 
 			assert.deepStrictEqual(seen, {
@@ -171,6 +173,7 @@ describe("emitOutputs", () => {
 				"store-cache-hit": "true",
 				lockfiles: "sentinel-8",
 				"cache-paths": "sentinel-9",
+				timings: '{"restore-cache":13}',
 			});
 		}),
 	);
@@ -199,4 +202,34 @@ describe("emitOutputs", () => {
 			}
 		}),
 	);
+});
+
+describe("formatTimings", () => {
+	it("writes keys in runner order, whatever order they were recorded in", () => {
+		assert.strictEqual(
+			formatTimings({ "turbo-cache": 4, "install-runtimes": 2, "restore-cache": 1 }),
+			'{"restore-cache":1,"install-runtimes":2,"turbo-cache":4}',
+		);
+	});
+
+	it("omits a step that has no entry, and keeps a step that took no time", () => {
+		const parsed: unknown = JSON.parse(formatTimings({ "restore-cache": 0, "install-dependencies": 9 }));
+		assert.deepStrictEqual(parsed, { "restore-cache": 0, "install-dependencies": 9 });
+	});
+
+	it("names only the steps TIMED_STEPS declares", () => {
+		assert.deepStrictEqual(
+			[...TIMED_STEPS],
+			[
+				"restore-cache",
+				"install-runtimes",
+				"setup-package-manager",
+				"install-dependencies",
+				"install-biome",
+				"install-bats",
+				"install-kcov",
+				"turbo-cache",
+			],
+		);
+	});
 });

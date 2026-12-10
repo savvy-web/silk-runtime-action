@@ -114,6 +114,7 @@ tools are installed and validated on Linux and macOS.
 | `store-cache-hit` | Package-manager store cache status (`true` \| `partial` \| `false`). Keyed independently of `cache-hit` |
 | `lockfiles` | Comma-separated list of detected lockfiles used for the cache key |
 | `cache-paths` | Comma-separated list of paths that were cached and restored, across both entries |
+| `timings` | JSON object of whole milliseconds per install step, keyed by step name: `restore-cache`, `install-runtimes`, `setup-package-manager`, `install-dependencies`, `install-biome`, `install-bats`, `install-kcov`, `turbo-cache`. A step that did no work this run has no key. The post step's cache saves are logged with their durations instead |
 
 `biome-enabled` reflects a **successful install**, not detection. A Biome that was detected but could not be fetched degrades to a warning and reports `false`.
 
@@ -272,7 +273,7 @@ When `turbo.json` is detected, the action resolves one of four strategies, in or
 
 Alongside whichever remote cache is active, each workspace member's local Turbo artifact directory (`.turbo/cache`, `packages/a/.turbo/cache`, …) is added to the dependency file cache as a fast local-restore layer. The other `.turbo` subdirectories are deliberately excluded — a restored stale run summary breaks "latest run is the current run" detection in tooling that parses `turbo --summarize`.
 
-The embedded server is torn down in the action's post step. It captures `ACTIONS_RUNTIME_TOKEN` when it spawns, and that token is a short-lived JWT, so very long jobs can see late cache writes rejected with `401`. A hosted cache has no server to tear down; its token carries the expiry the service gave it.
+The post step is skipped when the job is cancelled (`post-if: "!cancelled()"`), so a superseded run does not spend minutes uploading caches while the run that replaced it waits; that run saves its own. A failed job still saves. The embedded server is torn down in the action's post step, and on a cancelled job the runner reaps it instead. It captures `ACTIONS_RUNTIME_TOKEN` when it spawns, and that token is a short-lived JWT, so very long jobs can see late cache writes rejected with `401`. A hosted cache has no server to tear down; its token carries the expiry the service gave it.
 
 ## Job summary
 

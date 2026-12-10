@@ -6,7 +6,7 @@ description: One typed Inputs record decoded at the top of the pipeline, and one
 tags: [architecture, dx]
 generated:
   by: okfit/claude-code
-  at: 2026-11-22T05:18:42Z
+  at: 2026-12-10T04:18:20Z
 sources:
   - id: schema-inputs
     resource: ../../src/schema/inputs.ts
@@ -14,14 +14,14 @@ sources:
     resource: ../../src/program.ts
 x-okfit-integrity:
   generated:
-    body: 849b74cb2a74d510
+    body: 0abc6081c6292980
 ---
 
 # Inputs decoded once, outputs folded once
 
 ## Context
 
-The action has 13 inputs and 22 outputs. Each step could read the inputs it
+The action has 13 inputs and 24 outputs. Each step could read the inputs it
 needs directly off `ActionInput` and each could write the outputs it produces
 directly through `ActionOutputs`, but that spreads `INPUT_` naming and
 empty-string-is-absent semantics across every module that touches an input,
@@ -80,7 +80,7 @@ triggering a module-level `Action.run`.
 - **Each step writes its own outputs as it completes.** Loses the guarantee
   that a step which did not run — or failed and degraded — reports a
   meaningful default rather than nothing at all; `emitOutputs` publishing a
-  fixed 22-entry order is what makes every output present on every run,
+  fixed 24-entry order is what makes every output present on every run,
   successful or not.
 - **Normalizing `turbo-cache` / `cache-bust` at each call site.** Would
   duplicate the sentinel-filtering logic wherever the raw string is consumed,
@@ -96,7 +96,7 @@ triggering a module-level `Action.run`.
   property intact as the pipeline grows.
 - Because the outputs fold starts from all-disabled defaults, adding a new
   output requires adding it to `initialOutputs` first — there is no path to a
-  22nd output that skips the default a failed or skipped run should report.
+  25th output that skips the default a failed or skipped run should report.
 
 [^schema-inputs]: ../../src/schema/inputs.ts
 [^program]: ../../src/program.ts

@@ -27,9 +27,9 @@ turbo-cache/             # activation (the decision table), sign-in (OIDC
                          # token → hosted cache token), meta (TurboArtifactMeta
                          # envelope schema), handler (routes/auth/keys),
                          # server-config (TURBOGHA_* env → the GitHub store)
-descriptors/             # descriptor.ts (RuntimePlan/RuntimeDescriptor) + node, bun,
-                         # deno, biome, bats, kcov — pure per-host URL/archive/subpath
-                         # resolution
+descriptors/             # biome, bats, kcov — pure per-host URL/archive
+                         # resolution. node/bun/deno resolve through the kit's
+                         # RuntimeDistribution (@effected/runtimes/distribution)
 steps/                   # one contract module per pipeline step, in runner order:
                          # load-config, detect-biome, detect-turbo, detect-bats,
                          # cache-config, restore-cache, install-runtimes,

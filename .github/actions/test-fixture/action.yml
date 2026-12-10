@@ -391,6 +391,8 @@ runs:
       # and a quote in it would end the Python string literal.
       env:
         SETUP_ERROR: ${{ steps.setup-fixture.outputs.setup-error }}
+        # JSON, so through env for the same reason: its quotes would end a literal.
+        TIMINGS: ${{ steps.setup.outputs.timings || steps.setup1.outputs.timings }}
       run: |
         import json
         import os
@@ -575,6 +577,42 @@ runs:
                 check_value("cache-hit", "${{ steps.setup.outputs.cache-hit }}", "${{ inputs.expected-cache-hit }}")
                 check_contains("lockfiles", r"${{ steps.setup.outputs.lockfiles }}", "${{ inputs.expected-lockfiles }}")
                 check_contains("cache-paths", r"${{ steps.setup.outputs.cache-paths }}", "${{ inputs.expected-cache-paths }}")
+
+            # `timings` on every fixture: JSON whose keys are step names, each a
+            # whole number of milliseconds, and the three steps that always do
+            # work are there. Which optional steps appear depends on the fixture.
+            def check_timings(raw: str) -> None:
+                global failed
+                known = {
+                    "restore-cache", "install-runtimes", "setup-package-manager", "install-dependencies",
+                    "install-biome", "install-bats", "install-kcov", "turbo-cache",
+                }
+                required = {"restore-cache", "install-runtimes", "setup-package-manager"}
+                problems = []
+                try:
+                    parsed = json.loads(raw)
+                except ValueError as error:
+                    parsed = None
+                    problems.append(f"not JSON: {error}")
+                if parsed is not None:
+                    if not isinstance(parsed, dict):
+                        problems.append("not a JSON object")
+                    else:
+                        problems += [f"unknown key {key}" for key in sorted(set(parsed) - known)]
+                        problems += [f"missing key {key}" for key in sorted(required - set(parsed))]
+                        problems += [
+                            f"{key} is not a whole number of milliseconds"
+                            for key, value in sorted(parsed.items())
+                            if not isinstance(value, int) or isinstance(value, bool) or value < 0
+                        ]
+                status = "passed" if not problems else "failed"
+                if problems:
+                    failed = True
+                    for problem in problems:
+                        print(f"::error::timings: {problem}")
+                results["timings"] = {"actual": raw, "expected": "JSON step timings", "status": status}
+
+            check_timings(os.environ.get("TIMINGS", ""))
 
             # Set outputs
             test_passed = "true" if not failed else "false"

@@ -38,6 +38,7 @@
 		"@effected/lockfiles": "catalog:effected",
 		"@effected/npm": "catalog:effected",
 		"@effected/pnpm": "catalog:effected",
+		"@effected/runtimes": "catalog:effected",
 		"@effected/semver": "catalog:effected",
 		"@effected/workspaces": "catalog:effected",
 		"effect": "catalog:effected"

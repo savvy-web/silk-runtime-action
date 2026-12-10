@@ -80,19 +80,26 @@ export interface Inputs {
  * Decodes all 13 `action.yml` inputs into a typed {@link Inputs} value, via
  * `ActionInput` accessors so `INPUT_` mangling and empty-string-is-absent
  * semantics stay owned by `@effected/github-actions`, not reimplemented here.
+ *
+ * Every string input is read `trimmed`: surrounding whitespace is dropped and a
+ * whitespace-only value is unsupplied, so its default applies. None of these
+ * values has meaningful surrounding whitespace, and a stray newline from a YAML
+ * block scalar would otherwise turn `off` into `auto` or send a URL with a
+ * trailing line break. `turbo-token` gets the same rule, trimmed before it is
+ * wrapped as `Redacted`.
  */
 export const loadInputs: Config.Config<Inputs> = Config.all({
-	biomeVersion: Config.option(ActionInput.string("biome-version")),
-	turboCache: ActionInput.string("turbo-cache").pipe(Config.withDefault("auto")),
-	turboCachePrefix: ActionInput.string("turbo-cache-prefix").pipe(Config.withDefault("")),
-	turboToken: Config.option(ActionInput.redacted("turbo-token")),
-	turboTeam: Config.option(ActionInput.string("turbo-team")),
-	turboApi: Config.option(ActionInput.string("turbo-api")),
+	biomeVersion: Config.option(ActionInput.trimmed("biome-version")),
+	turboCache: ActionInput.trimmed("turbo-cache").pipe(Config.withDefault("auto")),
+	turboCachePrefix: ActionInput.trimmed("turbo-cache-prefix").pipe(Config.withDefault("")),
+	turboToken: Config.option(ActionInput.trimmedRedacted("turbo-token")),
+	turboTeam: Config.option(ActionInput.trimmed("turbo-team")),
+	turboApi: Config.option(ActionInput.trimmed("turbo-api")),
 	installDeps: ActionInput.boolean("install-deps").pipe(Config.withDefault(true)),
 	ignoreScripts: ActionInput.boolean("ignore-scripts").pipe(Config.withDefault(false)),
-	bats: ActionInput.string("bats").pipe(Config.withDefault("auto")),
-	kcov: ActionInput.string("kcov").pipe(Config.withDefault("auto")),
-	cacheBust: Config.option(ActionInput.string("cache-bust")),
+	bats: ActionInput.trimmed("bats").pipe(Config.withDefault("auto")),
+	kcov: ActionInput.trimmed("kcov").pipe(Config.withDefault("auto")),
+	cacheBust: Config.option(ActionInput.trimmed("cache-bust")),
 	additionalLockfiles: ActionInput.lines("additional-lockfiles").pipe(Config.withDefault([])),
 	additionalCachePaths: ActionInput.lines("additional-cache-paths").pipe(Config.withDefault([])),
 }).pipe(

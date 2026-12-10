@@ -14,6 +14,7 @@ import {
 	differsOnlyByBranch,
 	keySegments,
 	lockfilePatterns,
+	restoredKeyOf,
 	storeCachePaths,
 	storeKeySegments,
 	turboLocalCachePaths,
@@ -579,5 +580,29 @@ describe("differsOnlyByBranch", () => {
 		assert.isTrue(differsOnlyByBranch(key("feat/a"), key("main")));
 		assert.isFalse(differsOnlyByBranch(key("feat/a"), key("main", { lockfileHash: Option.some("fedcba9876543210") })));
 		assert.isFalse(differsOnlyByBranch(key("feat/a"), key("main", { install: { deps: true, ignoreScripts: true } })));
+	});
+});
+
+describe("restoredKeyOf", () => {
+	const primary = "linux-x64-abc-def-123";
+
+	it("is none for a miss", () => {
+		assert.isTrue(Option.isNone(restoredKeyOf(Option.none(), primary)));
+	});
+
+	it("records the primary key verbatim for an exact hit, whatever case the service named it in", () => {
+		const hit = Option.some({ matchedKey: Option.some(primary.toUpperCase()), exact: true });
+		assert.deepStrictEqual(restoredKeyOf(hit, primary), Option.some(primary));
+	});
+
+	it("records the key a restore rung matched", () => {
+		const hit = Option.some({ matchedKey: Option.some("linux-x64-abc-000-123"), exact: false });
+		assert.deepStrictEqual(restoredKeyOf(hit, primary), Option.some("linux-x64-abc-000-123"));
+	});
+
+	it("reads an unnamed non-exact hit as partial, never as exact or as cross-branch", () => {
+		const recorded = restoredKeyOf(Option.some({ matchedKey: Option.none(), exact: false }), primary);
+		assert.deepStrictEqual(recorded, Option.some(""));
+		assert.isFalse(differsOnlyByBranch(primary, ""));
 	});
 });

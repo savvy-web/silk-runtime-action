@@ -2,103 +2,123 @@ import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 
 import { biome } from "../../src/descriptors/biome.js";
-import { bun } from "../../src/descriptors/bun.js";
-import { deno } from "../../src/descriptors/deno.js";
-import { node } from "../../src/descriptors/node.js";
+import type { RuntimeSpec } from "../../src/schema/domain.js";
+import { distributionFor } from "../../src/steps/install-runtimes.js";
 
 /**
- * Unwraps a plan a descriptor is expected to produce, failing the test rather
- * than the type system when it does not.
+ * Unwraps a plan expected to resolve, failing the test rather than the type
+ * system when it does not.
  */
-const plan = <A>(result: Result.Result<A, string>): A => {
-	if (Result.isFailure(result)) throw new Error(`expected a plan, got: ${result.failure}`);
+const plan = <A, E>(result: Result.Result<A, E>): A => {
+	if (Result.isFailure(result)) {
+		const failure: unknown = result.failure;
+		throw new Error(`expected a plan, got: ${failure instanceof Error ? failure.message : String(failure)}`);
+	}
 	return result.success;
 };
 
-describe("node descriptor", () => {
-	it("plans a linux x64 tarball with a stripped bin subdirectory", () => {
-		assert.deepStrictEqual(plan(node.plan("24.11.0", "linux", "x64")), {
+/** The archive `spec` resolves to on `platform`/`arch`, as `installRuntimes` fetches it. */
+const resolve = (name: "node" | "bun" | "deno", version: string, platform: string, arch: string) =>
+	distributionFor({ name, version } as RuntimeSpec, { platform, arch });
+
+/** The plain fields of a resolved distribution, for a structural comparison. */
+const fields = (distribution: { url: string; format: string; subdirectory?: string; binary: string }) => ({
+	url: distribution.url,
+	format: distribution.format,
+	...(distribution.subdirectory === undefined ? {} : { subdirectory: distribution.subdirectory }),
+	binary: distribution.binary,
+});
+
+describe("node distribution", () => {
+	it("strips a linux tarball's wrapper and puts bin on PATH", () => {
+		assert.deepStrictEqual(fields(plan(resolve("node", "24.11.0", "linux", "x64"))), {
 			url: "https://nodejs.org/dist/v24.11.0/node-v24.11.0-linux-x64.tar.gz",
-			archive: "tar.gz",
-			binSubPath: "bin",
-			tarFlags: ["xz", "--strip=1", "-f"],
+			format: "tar",
+			subdirectory: "node-v24.11.0-linux-x64/bin",
 			binary: "node",
 		});
 	});
 
-	it("plans a darwin arm64 tarball", () => {
+	it("resolves a darwin arm64 tarball", () => {
 		assert.strictEqual(
-			plan(node.plan("24.11.0", "darwin", "arm64")).url,
+			plan(resolve("node", "24.11.0", "darwin", "arm64")).url,
 			"https://nodejs.org/dist/v24.11.0/node-v24.11.0-darwin-arm64.tar.gz",
 		);
 	});
 
-	it("maps arm to armv7l", () => {
+	it("names ppc64 by the ppc64le build node actually publishes", () => {
 		assert.strictEqual(
-			plan(node.plan("24.11.0", "linux", "arm")).url,
-			"https://nodejs.org/dist/v24.11.0/node-v24.11.0-linux-armv7l.tar.gz",
+			plan(resolve("node", "24.11.0", "linux", "ppc64")).url,
+			"https://nodejs.org/dist/v24.11.0/node-v24.11.0-linux-ppc64le.tar.gz",
 		);
 	});
 
-	it("passes an unmapped arch through unchanged", () => {
+	it("refuses armv7l from node 24, which stopped publishing it, before anything is fetched", () => {
 		assert.strictEqual(
-			plan(node.plan("24.11.0", "linux", "ppc64")).url,
-			"https://nodejs.org/dist/v24.11.0/node-v24.11.0-linux-ppc64.tar.gz",
+			plan(resolve("node", "22.11.0", "linux", "arm")).url,
+			"https://nodejs.org/dist/v22.11.0/node-v22.11.0-linux-armv7l.tar.gz",
 		);
+		const refused = resolve("node", "24.11.0", "linux", "arm");
+		assert.isTrue(Result.isFailure(refused));
 	});
 
 	it("strips the archive's wrapper directory on windows, rather than caching it", () => {
-		assert.deepStrictEqual(plan(node.plan("24.11.0", "win32", "x64")), {
+		assert.deepStrictEqual(fields(plan(resolve("node", "24.11.0", "win32", "x64"))), {
 			url: "https://nodejs.org/dist/v24.11.0/node-v24.11.0-win-x64.zip",
-			archive: "zip",
-			archiveSubPath: "node-v24.11.0-win-x64",
+			format: "zip",
+			subdirectory: "node-v24.11.0-win-x64",
 			binary: "node.exe",
 		});
 	});
 
-	it("plans a windows arm64 zip with a matching wrapper directory", () => {
-		const planned = plan(node.plan("24.11.0", "win32", "arm64"));
+	it("resolves a windows arm64 zip with a matching wrapper directory", () => {
+		const planned = plan(resolve("node", "24.11.0", "win32", "arm64"));
 		assert.strictEqual(planned.url, "https://nodejs.org/dist/v24.11.0/node-v24.11.0-win-arm64.zip");
-		assert.strictEqual(planned.archiveSubPath, "node-v24.11.0-win-arm64");
-		assert.isUndefined(planned.binSubPath);
+		assert.strictEqual(planned.subdirectory, "node-v24.11.0-win-arm64");
 	});
 });
 
-describe("bun descriptor", () => {
+describe("bun distribution", () => {
 	it("strips the archive's top folder, rather than caching it", () => {
-		assert.deepStrictEqual(plan(bun.plan("1.3.3", "linux", "x64")), {
+		assert.deepStrictEqual(fields(plan(resolve("bun", "1.3.3", "linux", "x64"))), {
 			url: "https://github.com/oven-sh/bun/releases/download/bun-v1.3.3/bun-linux-x64.zip",
-			archive: "zip",
-			archiveSubPath: "bun-linux-x64",
+			format: "zip",
+			subdirectory: "bun-linux-x64",
 			binary: "bun",
 		});
 	});
 
 	it("maps arm64 to aarch64", () => {
-		const planned = plan(bun.plan("1.3.3", "darwin", "arm64"));
+		const planned = plan(resolve("bun", "1.3.3", "darwin", "arm64"));
 		assert.strictEqual(
 			planned.url,
 			"https://github.com/oven-sh/bun/releases/download/bun-v1.3.3/bun-darwin-aarch64.zip",
 		);
-		assert.strictEqual(planned.archiveSubPath, "bun-darwin-aarch64");
-		assert.isUndefined(planned.binSubPath);
+		assert.strictEqual(planned.subdirectory, "bun-darwin-aarch64");
 	});
 
-	it("pins windows to x64, because bun publishes no aarch64 windows build", () => {
-		assert.deepStrictEqual(plan(bun.plan("1.3.3", "win32", "arm64")), {
+	it("runs the x64 build under emulation on windows arm64 before bun published a native one", () => {
+		assert.deepStrictEqual(fields(plan(resolve("bun", "1.3.3", "win32", "arm64"))), {
 			url: "https://github.com/oven-sh/bun/releases/download/bun-v1.3.3/bun-windows-x64.zip",
-			archive: "zip",
-			archiveSubPath: "bun-windows-x64",
+			format: "zip",
+			subdirectory: "bun-windows-x64",
 			binary: "bun.exe",
 		});
 	});
+
+	it("takes the native windows arm64 build once bun publishes one", () => {
+		assert.strictEqual(
+			plan(resolve("bun", "1.3.10", "win32", "arm64")).url,
+			"https://github.com/oven-sh/bun/releases/download/bun-v1.3.10/bun-windows-aarch64.zip",
+		);
+	});
 });
 
-describe("deno descriptor", () => {
-	it("plans a linux x64 zip with neither a wrapper to strip nor a bin subdirectory", () => {
-		assert.deepStrictEqual(plan(deno.plan("2.5.6", "linux", "x64")), {
+describe("deno distribution", () => {
+	it("resolves a flat linux x64 zip with no wrapper to strip", () => {
+		assert.deepStrictEqual(fields(plan(resolve("deno", "2.5.6", "linux", "x64"))), {
 			url: "https://github.com/denoland/deno/releases/download/v2.5.6/deno-x86_64-unknown-linux-gnu.zip",
-			archive: "zip",
+			format: "zip",
 			binary: "deno",
 		});
 	});
@@ -110,24 +130,27 @@ describe("deno descriptor", () => {
 		["win32", "x64", "x86_64-pc-windows-msvc"],
 	])("maps %s %s to the %s target triple", (platform, arch, target) => {
 		assert.strictEqual(
-			plan(deno.plan("2.5.6", platform, arch)).url,
+			plan(resolve("deno", "2.5.6", platform, arch)).url,
 			`https://github.com/denoland/deno/releases/download/v2.5.6/deno-${target}.zip`,
 		);
 	});
 
 	it("names the windows binary deno.exe", () => {
-		assert.strictEqual(plan(deno.plan("2.5.6", "win32", "x64")).binary, "deno.exe");
+		assert.strictEqual(plan(resolve("deno", "2.5.6", "win32", "x64")).binary, "deno.exe");
 	});
 
-	it.each([
-		["win32", "arm64"],
-		["freebsd", "x64"],
-	])("refuses an unsupported %s %s pair", (platform, arch) => {
-		const result = deno.plan("2.5.6", platform, arch);
-		assert.strictEqual(Result.isFailure(result), true);
-		if (Result.isFailure(result)) {
-			assert.strictEqual(result.failure, `Unsupported platform for Deno: ${platform}-${arch}`);
-		}
+	it("refuses a windows arm64 deno from before deno published one", () => {
+		const result = resolve("deno", "2.5.6", "win32", "arm64");
+		assert.isTrue(Result.isFailure(result));
+		if (Result.isFailure(result))
+			assert.strictEqual(result.failure.message, "Deno 2.5.6 is not published for win32-arm64");
+	});
+
+	it("refuses a platform the table does not know, naming it", () => {
+		const result = resolve("deno", "2.5.6", "freebsd", "x64");
+		assert.isTrue(Result.isFailure(result));
+		if (Result.isFailure(result))
+			assert.strictEqual(result.failure.message, "Unsupported platform for deno: freebsd-x64");
 	});
 });
 

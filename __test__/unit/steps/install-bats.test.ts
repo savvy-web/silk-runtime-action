@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ScriptedSpawner } from "@effected/commands";
-import { ActionLogger, ActionOutputs, ToolInstaller, ToolInstallerError } from "@effected/github-actions";
+import { Action, ActionLogger, ActionOutputs, ToolInstaller, ToolInstallerError } from "@effected/github-actions";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Layer, Logger, Option, Path, References } from "effect";
+import { Effect, Layer, Logger, Option, Path } from "effect";
 
 import { batsLibraryPlans } from "../../../src/descriptors/bats.js";
 import { installBats } from "../../../src/steps/install-bats.js";
@@ -87,7 +87,7 @@ const makeLayer = (
 		Path.layer,
 		ActionLogger.layerTest({}),
 		Logger.layer([Logger.make(({ message }) => void r.logs.push(String(message)))]),
-		Layer.succeed(References.MinimumLogLevel)("Debug"),
+		Action.layerStepDebug,
 		jqPresent.layer,
 	);
 

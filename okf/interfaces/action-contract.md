@@ -7,7 +7,7 @@ x-okfit-kind: runtime
 resource: ../../action.yml
 generated:
   by: okfit/claude-code
-  at: 2026-11-22T05:18:42Z
+  at: 2026-12-10T04:18:20Z
 sources:
   - id: action-yml
     resource: ../../action.yml
@@ -25,13 +25,13 @@ sources:
     resource: ../../__test__/unit/schema/inputs.test.ts
 x-okfit-integrity:
   generated:
-    body: 90eae2f77591c8a2
+    body: b941cb7264f74d50
 ---
 
 # Action contract — inputs, outputs, and exported environment
 
 This is the promise a consuming workflow can rely on: 13 inputs (`action.yml:6-58`), all
-optional and auto-detected when omitted; **22 outputs** (`action.yml:59-105`), published in a
+optional and auto-detected when omitted; **24 outputs** (`action.yml:59-107`), published in a
 fixed order every run; and a small set of environment variables exported for later workflow
 steps to read.[^action-yml]
 
@@ -54,8 +54,8 @@ inputs and no `turbo-api`.
 
 ## Outputs
 
-`emitOutputs` publishes all 22 outputs in one fixed declaration order, rendering booleans with
-`String(v)`.[^outputs-schema] The order and the name set are both parity surface: a test reads
+`emitOutputs` publishes all 24 outputs in one fixed declaration order, rendering booleans with
+`String(v)` and `timings` as JSON.[^outputs-schema] The order and the name set are both parity surface: a test reads
 `action.yml` itself and asserts the code names every output `action.yml` declares, nothing
 `action.yml` does not declare, and in the same order it declares them.[^outputs-parity-test]
 The same discipline covers inputs, on the other side of the boundary — a test reads

@@ -43,7 +43,7 @@ export interface HostedCache {
  * **There is no `cause`, and `detail` is never free text.** A transport error
  * from core's `HttpClient` holds the request it was sending, bearer token
  * included, and a refusal's body is whatever the far side chose to write. So
- * `detail` is only ever one of the issuer's five reason literals or a status
+ * `detail` is only ever one of the issuer's six reason literals or a status
  * code, both of which this module spells itself, and everything else about a
  * failure is dropped here rather than trusted not to be logged later.
  */

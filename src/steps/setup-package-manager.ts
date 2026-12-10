@@ -99,6 +99,7 @@ const classify = (error: SetupFailure): PackageManagerError["reason"] => {
 		case "cacheFailed":
 		case "integrityMismatch":
 		case "integrityMissing":
+		case "integrityUnverifiable":
 		case "unsupportedPlatform":
 			return "install";
 		default: {

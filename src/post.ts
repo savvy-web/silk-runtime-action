@@ -18,13 +18,29 @@
 
 import type { DetachedProcessOps } from "@effected/github-actions";
 import { Action, ActionCache, ActionLogger, ActionState, DetachedProcess } from "@effected/github-actions";
-import { Effect, FileSystem, Option } from "effect";
+import { Duration, Effect, FileSystem, Option } from "effect";
 
 import { PostLive } from "./layers/app.js";
 import { CacheState, KcovCacheState, STATE_KEYS, StoreCacheState, TurboServerState, isExactHit } from "./state.js";
 import { differsOnlyByBranch } from "./steps/cache-config.js";
 import { CacheError } from "./steps/restore-cache.js";
 import { formatAccessTally, tallyAccessLog } from "./turbo-cache/access-log.js";
+
+/**
+ * The line a successful save logs, with how long the save took.
+ *
+ * @remarks
+ * `ActionCache.save` succeeds two ways: `"written"` uploaded the archive, and
+ * `"exists"` found the key already taken (another job, or an earlier attempt of
+ * this one) and uploaded nothing. Both are successes, and saying "saved" for
+ * the second would claim an upload that did not happen.
+ *
+ * The duration is the post phase's half of the `timings` output: an output
+ * cannot carry it, because the post step runs after every step that could read
+ * one, so it is a log line instead.
+ */
+export const savedLine = (label: string, key: string, outcome: "written" | "exists", took: Duration.Duration): string =>
+	`${outcome === "written" ? `${label} saved: ${key}` : `${label} already exists under ${key} — nothing uploaded`} (${(Duration.toMillis(took) / 1000).toFixed(1)}s)`;
 
 /**
  * Archives what `main` restored, when a save is still needed.
@@ -54,7 +70,11 @@ import { formatAccessTally, tallyAccessLog } from "./turbo-cache/access-log.js";
  * The known cost, carried over deliberately: `post` runs even when `main`
  * failed, so an install that died halfway can seal a half-populated
  * `node_modules` under the primary key. Fixing it needs `main` to leave a
- * completed marker behind, which is a hardening pass of its own.
+ * completed marker behind, which is a hardening pass of its own. A
+ * **cancelled** job is the exception: `action.yml`'s `post-if: "!cancelled()"`
+ * skips this phase entirely, so a superseded run neither uploads a cache that
+ * is often half-built anyway nor holds the newer run in its concurrency group
+ * `pending` while it does. The run that superseded it saves its own.
  */
 const saveDependencyCache = (saved: CacheState) =>
 	Effect.gen(function* () {
@@ -76,7 +96,8 @@ const saveDependencyCache = (saved: CacheState) =>
 		const cache = yield* ActionCache;
 		yield* Effect.logInfo(`Saving cache: key=${saved.primaryKey}, paths (${saved.paths.length})`);
 		yield* cache.save(saved.paths, saved.primaryKey).pipe(
-			Effect.tap(() => Effect.logInfo(`Cache saved: ${saved.primaryKey}`)),
+			Effect.timed,
+			Effect.tap(([took, outcome]) => Effect.logInfo(savedLine("Cache", saved.primaryKey, outcome, took))),
 			Effect.catch((cause) =>
 				Effect.logWarning(
 					new CacheError({
@@ -172,7 +193,8 @@ const saveStoreCache = (saved: StoreCacheState) =>
 		const cache = yield* ActionCache;
 		yield* Effect.logInfo(`Saving store cache: key=${saved.primaryKey}, paths (${paths.length})`);
 		yield* cache.save(paths, saved.primaryKey).pipe(
-			Effect.tap(() => Effect.logInfo(`Store cache saved: ${saved.primaryKey}`)),
+			Effect.timed,
+			Effect.tap(([took, outcome]) => Effect.logInfo(savedLine("Store cache", saved.primaryKey, outcome, took))),
 			Effect.catch((cause) =>
 				Effect.logWarning(
 					new CacheError({
@@ -229,7 +251,8 @@ const saveKcovCache = (saved: KcovCacheState) =>
 		const cache = yield* ActionCache;
 		yield* Effect.logInfo(`Saving kcov cache: key=${saved.primaryKey}, paths (${saved.paths.length})`);
 		yield* cache.save(saved.paths, saved.primaryKey).pipe(
-			Effect.tap(() => Effect.logInfo(`kcov cache saved: ${saved.primaryKey}`)),
+			Effect.timed,
+			Effect.tap(([took, outcome]) => Effect.logInfo(savedLine("kcov cache", saved.primaryKey, outcome, took))),
 			Effect.catch((cause) =>
 				Effect.logWarning(`Failed to save kcov cache with key ${saved.primaryKey}: ${cause.message}`),
 			),

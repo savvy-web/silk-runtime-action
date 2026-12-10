@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { ProvisionFileOptions } from "@effected/github-actions";
 import {
+	Action,
 	ActionLogger,
 	ActionOutputs,
 	RunnerFileWriteError,
@@ -8,7 +9,7 @@ import {
 	ToolInstallerError,
 } from "@effected/github-actions";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Layer, Logger, Option, References } from "effect";
+import { Effect, Layer, Logger, Option } from "effect";
 
 import { installBiome } from "../../../src/steps/install-biome.js";
 
@@ -48,7 +49,7 @@ const makeLayer = (
 		MemoryFileSystem.layer,
 		ActionLogger.layerTest({}),
 		Logger.layer([Logger.make(({ message }) => void recorded.logs.push(String(message)))]),
-		Layer.succeed(References.MinimumLogLevel)("Debug"),
+		Action.layerStepDebug,
 	);
 
 /** A fresh recorder. */

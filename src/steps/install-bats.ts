@@ -49,8 +49,11 @@ export interface InstalledBats {
 const classify = (error: ToolInstallerError): BatsInstallError["reason"] => {
 	switch (error.reason) {
 		case "downloadFailed":
+		case "integrityMismatch":
+		case "integrityUnverifiable":
 			return "download";
 		case "extractFailed":
+		case "layoutUnexpected":
 			return "extract";
 		case "cacheFailed":
 			return "install";
